@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-09-09
+
+### Changes
+* chore(release): v0.2.0 (fa0a18f)
+
+
 ## [0.2.0] - 2026-08-24
 
 ### Changes

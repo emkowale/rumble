@@ -1,6 +1,6 @@
 <?php
 /*
- * Version: 0.2.0
+ * Version: 0.3.0
 Plugin Name: Rumble
 Description: Kiosk quoting for Bear Traxs with quote accept + product creation.
 Author: Bear Traxs
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) exit;
 
 
 
-define('RUMBLE_VERSION', '0.2.0');
+define('RUMBLE_VERSION', '0.3.0');
 define('RUMBLE_PATH', plugin_dir_path(__FILE__));
 define('RUMBLE_URL', plugin_dir_url(__FILE__));
 define('RUMBLE_SLUG', plugin_basename(__FILE__));
@@ -24,6 +24,7 @@ require_once RUMBLE_PATH.'includes/roles.php';
 require_once RUMBLE_PATH.'includes/cpt.php';
 require_once RUMBLE_PATH.'includes/logs.php';
 require_once RUMBLE_PATH.'includes/freshbooks.php';
+require_once RUMBLE_PATH.'includes/invoices.php';
 require_once RUMBLE_PATH.'includes/shipstation.php';
 require_once RUMBLE_PATH.'includes/admin.php';
 require_once RUMBLE_PATH.'includes/accept.php';
@@ -48,10 +49,18 @@ register_activation_hook(__FILE__, function(){
   rumble_logs_install();
   rumble_purchasing_register_post_type();
   rumble_register_route();
+  if (function_exists('rumble_wc_bridge_schedule_popup_refresh')) {
+    rumble_wc_bridge_schedule_popup_refresh();
+  }
   flush_rewrite_rules();
 });
 
-register_deactivation_hook(__FILE__, function(){ flush_rewrite_rules(); });
+register_deactivation_hook(__FILE__, function(){
+  if (function_exists('rumble_wc_bridge_clear_popup_refresh_schedule')) {
+    rumble_wc_bridge_clear_popup_refresh_schedule();
+  }
+  flush_rewrite_rules();
+});
 
 add_action('init', function(){ rumble_register_cpt(); });
 add_action('init', function(){ rumble_register_order_statuses(); });
