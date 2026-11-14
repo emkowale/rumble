@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1] - 2026-11-14
+
+### Changes
+* chore(release): v0.3.0 (137f9d1)
+
+
 ## [0.3.0] - 2026-09-09
 
 ### Changes

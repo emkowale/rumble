@@ -1,6 +1,6 @@
 <?php
 /*
- * Version: 0.3.0
+ * Version: 0.3.1
 Plugin Name: Rumble
 Description: Kiosk quoting for Bear Traxs with quote accept + product creation.
 Author: Bear Traxs
@@ -13,31 +13,47 @@ if (!defined('ABSPATH')) exit;
 
 
 
-define('RUMBLE_VERSION', '0.3.0');
+define('RUMBLE_VERSION', '0.3.1');
 define('RUMBLE_PATH', plugin_dir_path(__FILE__));
 define('RUMBLE_URL', plugin_dir_url(__FILE__));
 define('RUMBLE_SLUG', plugin_basename(__FILE__));
 
 require_once RUMBLE_PATH.'includes/helpers.php';
+require_once RUMBLE_PATH.'includes/order-separators.php';
 require_once RUMBLE_PATH.'includes/settings.php';
+require_once RUMBLE_PATH.'includes/sms-consent.php';
+require_once RUMBLE_PATH.'includes/text-opt-ins.php';
+require_once RUMBLE_PATH.'includes/twilio.php';
+require_once RUMBLE_PATH.'includes/order-updates.php';
+require_once RUMBLE_PATH.'includes/invoice-ready-notifications.php';
 require_once RUMBLE_PATH.'includes/roles.php';
 require_once RUMBLE_PATH.'includes/cpt.php';
 require_once RUMBLE_PATH.'includes/logs.php';
 require_once RUMBLE_PATH.'includes/freshbooks.php';
+require_once RUMBLE_PATH.'includes/mail-transport.php';
 require_once RUMBLE_PATH.'includes/invoices.php';
+require_once RUMBLE_PATH.'includes/invoice-reporting.php';
 require_once RUMBLE_PATH.'includes/shipstation.php';
+require_once RUMBLE_PATH.'includes/shipping.php';
 require_once RUMBLE_PATH.'includes/admin.php';
 require_once RUMBLE_PATH.'includes/accept.php';
 require_once RUMBLE_PATH.'includes/assets.php';
+require_once RUMBLE_PATH.'includes/ravage.php';
+require_once RUMBLE_PATH.'includes/login.php';
 require_once RUMBLE_PATH.'includes/ajax.php';
+require_once RUMBLE_PATH.'includes/customer-colors.php';
 require_once RUMBLE_PATH.'includes/email-intake.php';
 require_once RUMBLE_PATH.'includes/email.php';
 require_once RUMBLE_PATH.'includes/product.php';
 require_once RUMBLE_PATH.'includes/woocommerce_bridge.php';
 require_once RUMBLE_PATH.'includes/popup-manifest.php';
 require_once RUMBLE_PATH.'includes/workorders.php';
+require_once RUMBLE_PATH.'includes/popup-workflow.php';
+require_once RUMBLE_PATH.'includes/popup-pdfs.php';
+require_once RUMBLE_PATH.'includes/order-clocks.php';
 require_once RUMBLE_PATH.'includes/reporting.php';
 require_once RUMBLE_PATH.'includes/purchasing.php';
+require_once RUMBLE_PATH.'includes/accounting.php';
 require_once RUMBLE_PATH.'includes/front.php';
 require_once RUMBLE_PATH.'includes/bumblebee_bridge.php';
 require_once RUMBLE_PATH.'includes/updater.php';
