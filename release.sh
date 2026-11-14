@@ -279,7 +279,7 @@ git add "$CHANGELOG"
 # ==== COMMIT / TAG / PUSH =====================================================
 step "Committing & tagging"
 if git rev-parse --verify HEAD >/dev/null 2>&1; then
-  git add "$MAIN_PATH" "$CHANGELOG"
+  git add -A -- . ':!artifacts' ':!package'
 else
   git add -A -- . ':!artifacts' ':!package'
 fi

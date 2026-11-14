@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2] - 2026-11-14
+
+### Changes
+* chore: publish live plugin updates (301db18)
+* chore(release): v0.3.1 (2667e3d)
+
+
 ## [0.3.1] - 2026-11-14
 
 ### Changes

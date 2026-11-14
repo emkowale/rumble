@@ -175,6 +175,17 @@ Include:
 
 Do not provide a long explanation unless asked.
 
+## Live Plugin Release Workflow
+
+When a plug-in is live-edited to solve a production problem, treat that live working tree as the source of truth.
+
+1. Work from the live plug-in directory in the brain dump.
+2. Inspect the current working tree and preserve all intentional edits.
+3. Run that plug-in's `release.sh patch` from its repository root.
+4. The release script must initialize Git and configure the GitHub `origin` if missing, fetch the remote branch/tags, bump the plug-in version, stage all source changes except generated `artifacts/` and `package/` directories, commit, tag, push `main` and the version tag, and build the ZIP.
+5. Never stage only the version file and changelog when the repository already has a `HEAD`; live source edits must be included.
+6. GitHub Release publication is optional after the branch/tag push and requires authenticated `gh` access with release-write permission.
+
 ## Loading Feedback — Required for Every Feature
 
 Always use Rumble's shared search-style **Working** modal for new or modified loading and saving operations. Do not introduce a separate spinner/modal system.
