@@ -1,0 +1,26 @@
+<?php
+require __DIR__.'/accounting.php';
+$csv="Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,10/25/2026,Payment Carl,-2200.00,ACH,1000,\nDEBIT,10/25/2026,Payment Carl,-2200.00,ACH,1000,\nCREDIT,10/25/2026,Collection,100.00,ACH,1000,\n";
+$d=rumble_accounting_seed();
+$apply=function($p)use(&$d){$d=rumble_accounting_apply($d,array_merge(['version'=>$d['version']],$p));};
+$import=['operation'=>'bank_import','source'=>'Chase 1234','csv'=>$csv];
+$apply($import);check(count($d['bank'])===3);check($d['bank_last_import']['added']===3);
+$apply($import);check(count($d['bank'])===3);check($d['bank_last_import']['duplicates']===3);
+$ids=array_keys($d['bank']);$id=$ids[0];
+$apply(['operation'=>'bank_record','id'=>$id,'account'=>'expense-6','amount'=>'1200']);
+check(rumble_accounting_bank_allocated($d,$id)===120000);
+$apply(['operation'=>'bank_match','id'=>$id,'entry_id'=>'import-10']);
+check(rumble_accounting_bank_allocated($d,$id)===220000);
+check(rumble_accounting_balance($d,'business','2026-10-26')===9400000);
+rejects(fn()=>rumble_accounting_apply($d,['version'=>$d['version'],'operation'=>'bank_record','id'=>$id,'account'=>'business','amount'=>'1']));
+rejects(fn()=>rumble_accounting_apply($d,['version'=>$d['version'],'operation'=>'bank_ignore','id'=>$id]));
+rejects(fn()=>rumble_accounting_apply($d,['version'=>$d['version'],'operation'=>'bank_match','id'=>$ids[1],'entry_id'=>'import-10']));
+rejects(fn()=>rumble_accounting_apply($d,['version'=>$d['version'],'operation'=>'bank_record','id'=>$ids[2],'account'=>'business','amount'=>'100']));
+$apply(['operation'=>'bank_record','id'=>$ids[2],'account'=>'carl-0','amount'=>'100']);
+check(rumble_accounting_balance($d,'carl-0','2026-10-26')===423550);
+$apply(['operation'=>'bank_ignore','id'=>$ids[1]]);check($d['bank'][$ids[1]]['ignored']);
+$apply(['operation'=>'bank_restore','id'=>$ids[1]]);check(!$d['bank'][$ids[1]]['ignored']);
+foreach(["date,amount\nfoo,1", "Post Date,Description,Amount\n02/30/2026,Bad,-1", "Post Date,Description,Amount\n10/25/2026,Bad,1e4", "Post Date,Description,Amount\n10/25/2099,Bad,-1"] as $bad) rejects(fn()=>rumble_accounting_bank_parse($bad,'Chase'));
+$entry_id=array_key_last($d['entries']);$apply(['operation'=>'void','id'=>$entry_id,'reason'=>'Correction']);check(rumble_accounting_bank_allocated($d,$ids[2])===0);
+check(count(rumble_accounting_bank_parse("\xEF\xBB\xBFPost Date,Description,Amount\r\n2026-10-25,\"Merchant, name\",-12.30\r\n",'Chase'))===1);
+echo "Accounting and bank import: $n checks passed.\n";

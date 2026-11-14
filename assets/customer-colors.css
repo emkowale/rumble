@@ -1,0 +1,20 @@
+.rumble-app button.rumble-customer-colors-link{margin:8px 0 0;max-width:100%}
+.rumble-colors-dialog{width:min(820px,100%);max-height:90vh;display:flex;flex-direction:column}
+.rumble-colors-dialog [hidden]{display:none!important}
+.rumble-colors-body{padding:16px;overflow:auto}
+.rumble-colors-dialog p{padding:0;margin:0 0 12px}
+.rumble-colors-dialog .rumble-colors-owner{font-size:16px;color:var(--rumble-ink,#18212f)}
+.rumble-colors-dialog .rumble-colors-help{font-weight:400}
+.rumble-colors-status:empty{display:none}
+.rumble-colors-status.is-error{color:#a61b1b}
+.rumble-color-section + .rumble-color-section{margin-top:24px}
+.rumble-color-section h3{margin:0 0 10px;font-size:15px}
+.rumble-color-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:12px;margin-bottom:10px;border:1px solid var(--rumble-line,#d9e0e8);border-radius:6px;background:#f8fafc}
+.rumble-color-row label{display:flex;flex-direction:column;gap:4px;margin:0;font-size:12px;font-weight:700;color:#334155}
+.rumble-color-row label:has([data-color-field="note"]){grid-column:1 / 3}
+.rumble-color-row input{box-sizing:border-box;width:100%;min-width:0;height:36px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#18212f;font:inherit;font-size:14px}
+.rumble-color-row button{align-self:end;justify-self:end}
+.rumble-colors-dialog button:disabled{opacity:.55;cursor:default}
+.rumble-colors-discard{margin-top:16px;padding:12px;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px}
+.rumble-colors-dialog footer{flex-shrink:0}
+@media(max-width:600px){.rumble-colors-backdrop{padding:10px}.rumble-color-row{grid-template-columns:1fr}.rumble-color-row label:has([data-color-field="note"]){grid-column:auto}.rumble-color-row button{justify-self:start}}

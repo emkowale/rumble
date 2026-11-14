@@ -9,7 +9,46 @@
     var backend = window.TRAXS_BACKEND || {};
     data._wpnonce = backend.nonce ? backend.nonce : '';
     var url = backend.ajax_url ? backend.ajax_url : ajaxurl;
-    return $.post(url, data);
+    var finishLoading = window.RumbleBusy.begin(true);
+    try { return $.post(url, data).always(finishLoading); }
+    catch (error) { finishLoading(); throw error; }
+  }
+
+  function rumbleOrderUrl(orderId){
+    orderId = parseInt(orderId, 10);
+    if(!orderId) return '';
+    return window.location.origin + '/rumble/order-details/?order_id=' + encodeURIComponent(orderId);
+  }
+
+  function rewriteWooOrderUrl(url){
+    url = (url || '').toString();
+    if(!url) return url;
+    var match = url.match(/[?&]post=(\d+)/);
+    if(match && url.indexOf('/wp-admin/post.php') !== -1){
+      return rumbleOrderUrl(match[1]);
+    }
+    return url;
+  }
+
+  function rewriteOrderLinks($scope){
+    $scope = $scope && $scope.length ? $scope : $(document);
+    $scope.find('a[href*="/wp-admin/post.php"][href*="post="]').each(function(){
+      var href = $(this).attr('href') || '';
+      $(this).attr('href', rewriteWooOrderUrl(href));
+    });
+    $scope.find('[data-order-links]').each(function(){
+      var $el = $(this);
+      var raw = $el.attr('data-order-links');
+      if(!raw) return;
+      try {
+        var links = JSON.parse(raw);
+        if($.isArray(links)){
+          links = links.map(rewriteWooOrderUrl);
+          $el.attr('data-order-links', JSON.stringify(links));
+          $el.data('orderLinks', links);
+        }
+      } catch(err) {}
+    });
   }
 
   function setBusy($btn, on){
@@ -31,7 +70,7 @@
     if(data.created && data.created.length){
       var $list = $('<ul class="eject-result-list"></ul>');
       data.created.forEach(function(r){
-        var txt = 'PO ' + r.po_number + ' for vendor ' + r.vendor + ' (' + r.order_ids.length + ' orders, ' + r.items.length + ' item groups)';
+        var txt = 'Review PO for vendor ' + r.vendor + ' (' + r.order_ids.length + ' orders, ' + r.items.length + ' item groups)';
         $list.append('<li>'+txt+'</li>');
       });
       $wrap.append('<p><strong>Created:</strong></p>').append($list);
@@ -47,6 +86,14 @@
       });
       $wrap.append('<p><strong>Skipped:</strong></p>').append($skip);
     }
+
+    if(data.adjustments && data.adjustments.length){
+      var $moves = $('<ul class="eject-result-list"></ul>');
+      data.adjustments.forEach(function(a){
+        $moves.append('<li>Order #'+a.order_id+' '+(a.item || 'item')+': '+a.from+' -> '+a.to+'</li>');
+      });
+      $wrap.append('<p><strong>Vendor adjustments:</strong></p>').append($moves);
+    }
   }
 
   $(document).on('click', '#eject-generate-pos', function(e){
@@ -55,7 +102,7 @@
     setBusy($btn, true);
     post('eject_generate_pos', {}).done(function(resp){
       renderResult(resp);
-      if(resp && resp.success){
+    if(resp && resp.success){
         setTimeout(function(){ location.reload(); }, 800);
       }
     }).fail(function(){
@@ -120,16 +167,7 @@
       e.preventDefault();
       close(true);
     });
-    $overlay.on('click', function(e){
-      if(e.target === this){
-        close(false);
-      }
-    });
-    $(document).on('keydown.ejectConfirm', function(e){
-      if(e.key === 'Escape'){
-        close(false);
-      }
-    });
+
 
     $actions.append($cancel, $ok);
     $card.append($msg, $actions);
@@ -176,7 +214,7 @@
       var checked = $checks.filter(':checked').length;
       hasUnordered = checked < total;
       if(checked === 0){
-        return; // should be disabled already, just guard.
+        return;
       }
       $checks.each(function(){
         if($(this).prop('checked')){
@@ -219,6 +257,7 @@
     updateOrderedButton($(this).closest('tr'));
   });
   $(function(){
+    rewriteOrderLinks($(document));
     $('.eject-table tbody tr').each(function(){ updateOrderedButton($(this)); });
   });
 
@@ -417,6 +456,7 @@
     }
     var popover = $('<div class="eject-order-popover"></div>');
     orderLinks.forEach(function(url, idx){
+      url = rewriteWooOrderUrl(url);
       if(!url) return;
       var identifier = orderLabels && orderLabels[idx]
         ? orderLabels[idx]
@@ -449,6 +489,14 @@
     e.preventDefault();
     e.stopPropagation();
     var $link = $(this);
+    var chipOrderId = ($link.text() || '').match(/#?(\d+)/);
+    if(!$link.attr('data-order-links') && chipOrderId && chipOrderId[1]){
+      var directUrl = rumbleOrderUrl(chipOrderId[1]);
+      if(directUrl){
+        window.open(directUrl, '_blank');
+        return;
+      }
+    }
     var orderLinks = $link.data('orderLinks');
     if(!$.isArray(orderLinks)){
       var raw = $link.attr('data-order-links');
@@ -496,7 +544,7 @@
       }
     }
     if(!$.isArray(orderLinks) || !orderLinks.length){
-      var href = $link.attr('href');
+      var href = rewriteWooOrderUrl($link.attr('href'));
       if(href){
         window.open(href, '_blank');
       }

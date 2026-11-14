@@ -1,0 +1,33 @@
+.ravage-overlay { position:fixed; inset:0; z-index:100050; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:16px; }
+.ravage-dialog { background:#fff; color:#182d41; border-radius:10px; width:min(1180px,100%); max-height:94vh; overflow:auto; padding:20px; box-shadow:0 10px 40px #0005; }
+.ravage-dialog h2 { margin:0 0 8px; }
+.ravage-dialog p { margin:8px 0; }
+.ravage-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(250px,1fr); gap:20px; }
+.ravage-stage { position:relative; width:100%; background:repeating-conic-gradient(#eee 0% 25%,#fff 0% 50%) 50%/20px 20px; line-height:0; }
+.ravage-stage canvas { width:100%; height:auto; display:block; }
+.ravage-boundary { position:absolute; box-sizing:border-box; border:2px dashed #fff; outline:1px solid #333; cursor:move; touch-action:none; line-height:normal; }
+.ravage-boundary.is-selected { border-color:#ffd369; outline:2px solid #17334b; }
+.ravage-boundary-label { position:absolute; top:2px; left:2px; background:#111c; color:white; border-radius:3px; font:11px Arial,sans-serif; padding:2px 5px; text-transform:uppercase; }
+.ravage-boundary-handle { position:absolute; right:-10px; bottom:-10px; width:24px; height:24px; background:#17334b; color:white; border:2px solid white; border-radius:4px; cursor:nwse-resize; text-align:center; line-height:20px; }
+.ravage-controls label { display:block; margin-bottom:10px; }
+.ravage-controls input:not([type=color]), .ravage-controls select, .ravage-controls textarea { width:100%; box-sizing:border-box; }
+.ravage-controls button, .ravage-dialog footer button, .ravage-browser button { margin:3px; }
+.ravage-dialog button { cursor:pointer; }
+.ravage-dialog button:disabled { cursor:wait; opacity:.6; }
+.ravage-dialog footer { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+.ravage-status { min-height:24px; color:#8b2020; }
+.ravage-file-list { max-height:240px; overflow:auto; border:1px solid #ccc; margin:8px 0; }
+.ravage-file-list button { display:block; text-align:left; width:calc(100% - 8px); }
+.ravage-layer-list { max-height:120px; overflow:auto; }
+.ravage-layer-list button[aria-pressed=true] { outline:2px solid #17334b; }
+.ravage-editor-fields[hidden], .ravage-browser[hidden] { display:none; }
+@media(max-width:740px) { .ravage-grid { grid-template-columns:1fr; } .ravage-dialog { padding:12px; } .ravage-overlay { padding:6px; } }
+.ravage-dialog { font-family:Inter,Roboto,"Helvetica Neue",Arial,sans-serif; font-size:14px; line-height:1.45; border:1px solid #d9e0e8; }
+.ravage-dialog h2 { font-size:20px; line-height:1.2; }
+.ravage-dialog button { height:36px; min-width:86px; padding:0 14px; border:1px solid var(--rumble-navy,#17334b); border-radius:8px; background:var(--rumble-navy,#17334b); color:#fff; font:800 13px Inter,Roboto,Arial,sans-serif; }
+.ravage-dialog button[data-command=cancel], .ravage-file-list button, .ravage-layer-list button { background:#fff; color:#17334b; border-color:#cbd5e1; }
+.ravage-dialog input:not([type=color]), .ravage-dialog select { min-height:36px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:5px; font:14px Arial,sans-serif; }
+.ravage-file-button { display:inline-block!important; width:auto!important; min-height:36px; padding:0 14px; border:1px solid var(--rumble-action,#174ea6); border-radius:8px; background:linear-gradient(180deg,var(--rumble-action,#174ea6),var(--rumble-action-dark,#123d84)); color:#fff; font-weight:800; line-height:36px; cursor:pointer; }
+.ravage-file-button input { display:none!important; }
+.ravage-dialog footer { border-top:1px solid #d9e0e8; padding-top:12px; }
+.rumble-art-dialog footer:has([data-ravage-open]) { flex-wrap:wrap; }

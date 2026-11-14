@@ -54,6 +54,9 @@
 .eject-hint { margin-top: 8px; color: #666; }
 .eject-spinner { float: none; margin-left: 6px; vertical-align: middle; }
 .eject-table td, .eject-table th { vertical-align: top; }
+.eject-vendor-review-row td { border-top: 12px solid #eef0f2; background: #fff; }
+.eject-vendor-review-row:nth-child(even) td { border-top-color: #d8dadd; background: #fafafa; }
+.eject-vendor-review-row td:first-child { font-weight: 700; }
 .eject-order-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .eject-chip { background: #f3f4f5; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
 .eject-item-list { margin: 0; padding-left: 18px; }

@@ -28,7 +28,7 @@
     fd.append('print_location', readLocations().join(', '));
     fd.append('image_url', ($('#bb_image_preview img').attr('src') || '').trim());
 
-    fetch(rumbleData.ajax, {method:'POST', body:fd, credentials:'same-origin'})
+    window.RumbleBusy.fetch(rumbleData.ajax, {method:'POST', body:fd, credentials:'same-origin'})
       .then(r => r.json())
       .then(d => {
         btn.prop('disabled', false); spin.removeClass('is-active');

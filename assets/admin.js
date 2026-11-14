@@ -1,5 +1,14 @@
 /* global rumbleData, jQuery */
 jQuery(function($){
+  const freshbooksToggle = $('input[name="rumble_admin_settings[freshbooks_enabled]"]');
+  function toggleFreshbooksWorkflow(){
+    $('.rumble-integration-card--freshbooks').prop('hidden', !freshbooksToggle.is(':checked'));
+  }
+  if (freshbooksToggle.length) {
+    freshbooksToggle.on('change', toggleFreshbooksWorkflow);
+    toggleFreshbooksWorkflow();
+  }
+
   const form=$('#rumble-form'), itemsWrap=$('#rumble-items');
   if(!rumbleData.bumblebee) addItem();
   toggleShipFields();
@@ -9,11 +18,14 @@ jQuery(function($){
   form.on('input','input[name^=\"bill_\"]', syncShip);
   form.on('submit', function(e){
     e.preventDefault(); $('.spinner').addClass('is-active');
+    if (form.data('rumbleSaving')) return;
+    form.data('rumbleSaving', true);
     const payload=collectData();
+    const finishLoading = window.RumbleBusy.begin(true);
     $.post(rumbleData.ajax,{action:'rumble_save_quote',nonce:rumbleData.nonce,payload:JSON.stringify(payload)})
       .done(res=>{ alert(res.message||'Quote sent.'); if(res.edit_url) location.href=res.edit_url; })
       .fail(err=>{ alert(err.responseJSON?.message||'Error saving quote.'); })
-      .always(()=>$('.spinner').removeClass('is-active'));
+      .always(()=>{ finishLoading(); form.removeData('rumbleSaving'); $('.spinner').removeClass('is-active'); });
   });
   function addItem(){ itemsWrap.append($('#rumble-item-template').html()); }
   function syncShip(){

@@ -1,0 +1,9 @@
+.rumble-busy-overlay{position:fixed;inset:0;z-index:100100;display:none;place-items:center;padding:20px;background:rgba(238,242,246,.72);backdrop-filter:blur(2px)}
+body.rumble-is-busy .rumble-busy-overlay{display:grid}
+.rumble-busy-box{display:flex;align-items:center;gap:12px;min-width:156px;min-height:58px;padding:14px 18px;border:1px solid var(--rumble-line,#d9e0e8);border-radius:8px;background:#fff;color:var(--rumble-ink,#18212f);box-shadow:0 20px 60px rgba(15,23,42,.22)}
+.rumble-busy-box strong{font-size:15px;line-height:1}
+.rumble-busy-spinner{width:26px;height:26px;border:3px solid #dbe7f6;border-top-color:var(--rumble-action,#174ea6);border-radius:50%;animation:rumble-spin .8s linear infinite}
+@keyframes rumble-spin{to{transform:rotate(360deg)}}
+
+@media(prefers-reduced-motion:reduce){.rumble-busy-spinner{animation:none}}
+@media print{.rumble-busy-overlay{display:none!important}}

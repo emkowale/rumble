@@ -1,0 +1,40 @@
+.rumble-accept.rumble-customer-order{width:min(1080px,100%)}
+.rumble-customer-order h2{margin:0 0 14px;font-size:20px;color:var(--rumble-ink)}
+.rumble-customer-order h3{margin:0 0 10px;font-size:17px;line-height:1.4}
+.rumble-customer-order p{line-height:1.5;overflow-wrap:anywhere}
+.rumble-customer-card{min-width:0;padding:18px;border:1px solid var(--rumble-line);border-radius:8px;background:#fff}
+.rumble-customer-items{display:grid;gap:16px}
+.rumble-customer-item-heading{display:flex;justify-content:space-between;align-items:start;gap:16px}
+.rumble-customer-item-heading h3{white-space:normal;overflow-wrap:anywhere}
+.rumble-customer-line-total{text-align:right;flex-shrink:0}
+.rumble-customer-line-total>span,.rumble-customer-fields dt{display:block;color:var(--rumble-muted);font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
+.rumble-customer-line-total strong{display:block;margin-top:4px;font-size:19px}
+.rumble-customer-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:8px 0 0}
+.rumble-customer-fields>div{padding:10px 0;border-top:1px solid #edf2f7}
+.rumble-customer-fields dd{margin:5px 0 0;font-size:15px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.rumble-customer-mockups{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px}
+.rumble-customer-mockup{display:flex;flex-direction:column;align-items:center;gap:8px;width:112px;color:var(--rumble-action);font-size:13px;font-weight:800;text-align:center;text-decoration:none}
+.rumble-customer-mockup img{display:block;width:112px;height:112px;object-fit:contain;background:#f8fafc;border:1px solid var(--rumble-line);border-radius:8px}
+.rumble-customer-mockup:focus-visible{outline:3px solid var(--rumble-action);outline-offset:4px;border-radius:8px}
+.rumble-customer-separator{padding:12px 0;border-bottom:1px solid var(--rumble-line)}
+.rumble-customer-totals{background:#f8fafc}
+.rumble-customer-totals dl{margin:0}
+.rumble-customer-totals dl>div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--rumble-line)}
+.rumble-customer-totals dt{font-weight:800}
+.rumble-customer-totals dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.rumble-customer-totals .is-total{font-size:20px;font-weight:900;color:var(--rumble-navy)}
+.rumble-customer-addresses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.rumble-customer-addresses address{font-style:normal;line-height:1.6;overflow-wrap:anywhere}
+.rumble-customer-lightbox{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#eef2f6;color:#18212f}
+.rumble-customer-lightbox[open]{display:flex;flex-direction:column}
+.rumble-customer-lightbox::backdrop{background:rgba(14,36,60,.85)}
+.rumble-customer-lightbox-bar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;padding-top:max(16px,env(safe-area-inset-top));background:var(--rumble-navy);color:#fff}
+.rumble-customer-lightbox-bar h2{margin:0;font-size:18px}
+/* Match the shared standalone Rumble action buttons. */
+.rumble-customer-lightbox button{min-height:44px;padding:0 20px;border:1px solid var(--rumble-action);border-radius:8px;background:linear-gradient(180deg,var(--rumble-action),var(--rumble-action-dark));color:#fff;font-size:15px;font-weight:900;box-shadow:0 8px 18px rgba(23,78,166,.22);cursor:pointer}
+.rumble-customer-lightbox button:hover{transform:translateY(-1px);box-shadow:0 12px 24px rgba(23,78,166,.26);filter:saturate(1.08)}
+.rumble-customer-lightbox button:focus-visible{box-shadow:0 0 0 3px rgba(23,78,166,.18),0 10px 22px rgba(23,78,166,.24);outline:2px solid #fff;outline-offset:3px}
+.rumble-customer-lightbox-image{min-height:0;flex:1;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.rumble-customer-lightbox-image img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.rumble-customer-lightbox-image [hidden]{display:none}
+@media(max-width:600px){.rumble-customer-card{padding:14px}.rumble-customer-item-heading{flex-direction:column;gap:6px}.rumble-customer-line-total{text-align:left;margin-bottom:10px}.rumble-customer-fields{grid-template-columns:1fr}.rumble-customer-addresses{grid-template-columns:1fr}.rumble-customer-lightbox-bar{padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top))}.rumble-customer-lightbox-image{padding:8px}.rumble-customer-totals dl>div{gap:10px}}

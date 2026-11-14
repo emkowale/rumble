@@ -18,6 +18,10 @@ class Eject_Ajax {
     public static function generate_pos(): void {
         self::guard();
         $result = Eject_Service::create_pos_from_on_hold();
+        if (function_exists('rumble_log_event')) {
+            $count = isset($result['created']) && is_array($result['created']) ? count($result['created']) : 0;
+            rumble_log_event('purchasing_generate_pos', 'Generated purchase orders from on-hold orders'.($count ? ' ('.$count.' created).' : '.'), ['object_type' => 'purchase_order']);
+        }
         wp_send_json_success($result);
     }
 
@@ -28,6 +32,9 @@ class Eject_Ajax {
         $out = Eject_Service::delete_po($po_id);
         if (empty($out['success'])) {
             wp_send_json_error(['message' => $out['message'] ?? 'Failed to delete PO'], 400);
+        }
+        if (function_exists('rumble_log_event')) {
+            rumble_log_event('purchasing_delete_po', 'Deleted purchase order #'.$po_id.'.', ['object_type' => 'purchase_order', 'object_id' => $po_id]);
         }
         wp_send_json_success(['message' => $out['message'] ?? 'PO deleted']);
     }
@@ -52,10 +59,14 @@ class Eject_Ajax {
         if (empty($res['success'])) {
             wp_send_json_error(['message' => $res['message'] ?? 'Failed to mark ordered'], 400);
         }
+        if (function_exists('rumble_log_event')) {
+            rumble_log_event('purchasing_mark_ordered', 'Marked purchase order #'.$po_id.' ordered.', ['object_type' => 'purchase_order', 'object_id' => $po_id]);
+        }
         wp_send_json_success(['message' => 'PO marked ordered', 'po_id' => $po_id]);
     }
 
     private static function guard(string $cap = 'manage_woocommerce', string $nonce_action = 'eject_admin'): void {
+        wp_send_json_error(['message' => 'Use Rumble Vendor Ordering to manage purchasing carts and POs.'], 409);
         if (function_exists('rumble_purchasing_current_user_is_eric')) {
             if (!rumble_purchasing_current_user_is_eric()) {
                 wp_send_json_error(['message' => 'Permission denied'], 403);
@@ -90,6 +101,9 @@ class Eject_Ajax {
         if (empty($res['success'])) {
             wp_send_json_error(['message' => $res['message'] ?? 'Failed to prune PO'], 400);
         }
+        if (function_exists('rumble_log_event')) {
+            rumble_log_event('purchasing_prune_po', 'Removed selected items from purchase order #'.$po_id.'.', ['object_type' => 'purchase_order', 'object_id' => $po_id]);
+        }
         wp_send_json_success($res);
     }
 
@@ -99,6 +113,9 @@ class Eject_Ajax {
         $res = Eject_Service::emergency_cleanup();
         if (empty($res['success'])) {
             wp_send_json_error(['message' => $res['message'] ?? 'Cleanup failed'], 400);
+        }
+        if (function_exists('rumble_log_event')) {
+            rumble_log_event('purchasing_cleanup', 'Ran purchasing emergency cleanup.', ['object_type' => 'purchase_order']);
         }
         wp_send_json_success($res);
     }

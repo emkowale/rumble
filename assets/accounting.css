@@ -1,0 +1,29 @@
+.rumble-accounting{display:grid;gap:18px;min-width:0}
+.rumble-accounting-summary,.rumble-accounting-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.rumble-accounting-summary strong{font-size:28px;color:var(--rumble-action)}
+.rumble-accounting h2{font-size:20px;margin:0 0 12px}
+.rumble-accounting h3{font-size:17px;margin:0 0 12px}
+.rumble-accounting p{overflow-wrap:anywhere}
+.rumble-accounting-notes{white-space:pre-wrap;color:var(--rumble-muted)}
+.rumble-accounting-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end;margin:14px 0}
+.rumble-accounting-form label{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:700}
+.rumble-accounting-form textarea.rumble-filter-input{height:auto;min-height:88px;padding:10px 14px;resize:vertical}
+.rumble-accounting-form .rumble-panel-action{min-height:44px;cursor:pointer;font-family:inherit}
+.rumble-accounting details>summary{cursor:pointer;color:var(--rumble-action);font-weight:700;padding:8px 0}
+.rumble-accounting-cards .rumble-accounting-form,.rumble-accounting td .rumble-accounting-form{grid-template-columns:1fr}
+.rumble-accounting td{vertical-align:top}
+@media(max-width:1000px){.rumble-accounting-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.rumble-accounting-summary,.rumble-accounting-cards,.rumble-accounting-form{grid-template-columns:1fr}.rumble-accounting .rumble-status-table{min-width:650px}}
+.rumble-accounting>* ,.rumble-accounting-cards>*{min-width:0}
+.rumble-accounting .rumble-hero>div{min-width:0}
+.rumble-bank .rumble-accounting-summary{padding:18px 0;border-bottom:1px solid var(--rumble-border,#ddd);margin-bottom:18px}
+.rumble-bank-empty{padding:20px;background:var(--rumble-bg,#f5f7fa);border-radius:12px;margin-top:16px}
+.rumble-bank-row{padding:18px 0;border-top:1px solid var(--rumble-border,#ddd)}
+.rumble-bank-row h3{margin-bottom:6px}
+.rumble-bank input[type=file]{height:auto;min-height:44px;padding:10px;max-width:100%}
+.rumble-plaid{padding:18px;background:var(--rumble-bg,#f5f7fa);border:1px solid var(--rumble-line,#d9e0e8);border-radius:12px;margin:16px 0}
+.rumble-plaid-actions{display:flex;flex-wrap:wrap;align-items:start;gap:12px}
+.rumble-plaid-actions .rumble-panel-action{min-height:44px;cursor:pointer;font-family:inherit}
+.rumble-plaid code{overflow-wrap:anywhere;white-space:normal}
+.rumble-plaid [data-plaid-status]:empty{display:none}
+.rumble-plaid button:disabled{opacity:.55;cursor:not-allowed}

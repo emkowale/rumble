@@ -285,7 +285,7 @@ class Eject_Service {
 
     private static function debug_orders_state(): array {
         $orders = wc_get_orders([
-            'status' => ['on-hold','on-order','processing','completed','pending','cancelled','refunded','failed'],
+            'status' => ['on-hold','on-order','processing','completed','pending','waiting-payment','cancelled','refunded','failed'],
             'limit'  => 50,
             'orderby'=> 'date',
             'order'  => 'DESC',
@@ -311,7 +311,7 @@ class Eject_Service {
 
     private static function debug_missing_lines(): array {
         $orders = wc_get_orders([
-            'status' => ['on-hold','on-order','processing','completed','pending','cancelled','refunded','failed'],
+            'status' => ['on-hold','on-order','processing','completed','pending','waiting-payment','cancelled','refunded','failed'],
             'limit'  => 200,
             'orderby'=> 'date',
             'order'  => 'DESC',
@@ -321,6 +321,7 @@ class Eject_Service {
         foreach ($orders as $order) {
             $oid = $order->get_id();
             foreach ($order->get_items('line_item') as $item_id => $item) {
+                if (rumble_is_separator($item)) continue;
                 $product = $item->get_product();
                 if ($product === false) $product = null;
                 $vendor  = self::vendor_from_item($item, $product);
@@ -365,31 +366,11 @@ class Eject_Service {
         foreach ($orders as $order) {
             /** @var WC_Order $order */
             foreach ($order->get_items('line_item') as $item_id => $item) {
+                if (rumble_is_separator($item)) continue;
                 $line = self::order_item_to_line($order, $item, $item_id);
                 if (empty($line['vendor_id'])) {
                     $result['skipped'][] = $line + ['reason' => 'Missing vendor code'];
                     continue;
-                }
-
-                $vendor_keys  = self::vendor_meta_keys($line['vendor_id']);
-                $removed_keys = self::removed_meta_keys($line['vendor_id']);
-                $removed_list = self::collect_meta_values($order, $removed_keys);
-
-                $line_key = self::item_key($line['vendor_item_code'] ?: $line['product_name'], $line['color'], $line['size']);
-                $allow_because_removed = !empty($removed_list) && in_array($line_key, $removed_list, true);
-
-                $has_vendor_meta = false;
-                foreach ($vendor_keys as $vendor_key) {
-                    if ($order->get_meta($vendor_key)) {
-                        $has_vendor_meta = true;
-                        break;
-                    }
-                }
-                if ($has_vendor_meta && !$allow_because_removed) {
-                    if (self::order_linked_to_vendor_po((int)$line['order_id'], $line['vendor_id'])) {
-                        $result['skipped'][] = $line + ['reason' => 'Already has a PO for this vendor'];
-                        continue;
-                    }
                 }
 
                 if (!isset($result['vendors'][$line['vendor_id']])) {
@@ -404,19 +385,20 @@ class Eject_Service {
 
     /** Build POs for all vendors found in on-hold orders. */
     public static function create_pos_from_on_hold(): array {
+        self::delete_unordered_pos();
         $scan = self::scan_on_hold();
+        $adjustments = self::rebalance_main_vendor_lines($scan['vendors']);
         $created = [];
         $run_id = 'run-' . date_i18n('Ymd-His') . '-' . wp_generate_password(4, false, false);
 
         foreach ($scan['vendors'] as $vendor_id => $lines) {
             if (empty($lines)) continue;
 
-            $po_number = self::next_po_number($vendor_id);
-            $po_title  = sprintf('Vendor %s PO %s', $vendor_id, date_i18n('M j, Y'));
+            $po_title  = sprintf('Review %s PO %s', $vendor_id, date_i18n('M j, Y'));
 
             $po_id = wp_insert_post([
                 'post_type'   => 'eject_po',
-                'post_status' => 'publish',
+                'post_status' => 'draft',
                 'post_title'  => $po_title,
             ], true);
 
@@ -430,18 +412,19 @@ class Eject_Service {
             $total     = array_sum(array_map(function ($i) { return (float) $i['line_total']; }, $grouped));
 
             update_post_meta($po_id, '_vendor_id', $vendor_id);
-            update_post_meta($po_id, '_po_number', $po_number);
+            update_post_meta($po_id, '_po_number', '');
+            update_post_meta($po_id, '_review_only', 1);
             update_post_meta($po_id, '_po_date', date_i18n('Y-m-d'));
             update_post_meta($po_id, '_order_ids', $order_ids);
             update_post_meta($po_id, '_items', wp_slash(wp_json_encode($grouped)));
             update_post_meta($po_id, '_total_cost', $total);
             update_post_meta($po_id, '_run_id', $run_id);
 
-            self::attach_orders_to_po($order_ids, $vendor_id, $po_number, $po_id);
+            self::mark_orders_goods_in_vendor_carts($order_ids);
 
             $created[] = [
                 'po_id'      => $po_id,
-                'po_number'  => $po_number,
+                'po_number'  => '',
                 'vendor'     => $vendor_id,
                 'total'      => $total,
                 'order_ids'  => $order_ids,
@@ -450,7 +433,23 @@ class Eject_Service {
             ];
         }
 
-        return ['created' => $created, 'skipped' => $scan['skipped']];
+        return ['created' => $created, 'skipped' => $scan['skipped'], 'adjustments' => $adjustments];
+    }
+
+    private static function delete_unordered_pos(): void {
+        $pos = get_posts([
+            'post_type'   => 'eject_po',
+            'post_status' => ['publish','draft'],
+            'numberposts' => -1,
+            'fields'      => 'ids',
+        ]);
+        foreach ($pos as $po_id) {
+            if (get_post_meta((int) $po_id, '_ordered', true)) {
+                continue;
+            }
+            self::cleanup_po_orders((int) $po_id);
+            wp_trash_post((int) $po_id);
+        }
     }
 
     /** Move a PO to trash and clear its order markers. */
@@ -535,13 +534,177 @@ class Eject_Service {
             ],
         ]);
 
-        $suffix = str_pad((string) (count($existing) + 1), 3, '0', STR_PAD_LEFT);
+        $numbered_count = 0;
+        foreach ($existing as $post_id) {
+            $existing_number = trim((string) get_post_meta((int) $post_id, '_po_number', true));
+            if ($existing_number !== '') {
+                $numbered_count++;
+            }
+        }
+        $suffix = str_pad((string) ($numbered_count + 1), 3, '0', STR_PAD_LEFT);
         return sprintf('BT-%s-%s-%s', $safe_vendor, $mmddyyyy, $suffix);
     }
 
     /* ---------------------------------------------------------------------
      * Helpers
      * -------------------------------------------------------------------*/
+
+    private static function vendor_minimums(): array {
+        $minimums = [
+            'onestop' => 175.0,
+            'sanmar' => 200.0,
+            's&s activewear' => 200.0,
+        ];
+        if (defined('BEE_OPT_APPROVED_VENDORS')) {
+            $vendors = get_option(BEE_OPT_APPROVED_VENDORS, []);
+            if (is_array($vendors)) {
+                foreach ($vendors as $vendor) {
+                    if (!is_array($vendor)) continue;
+                    $name = isset($vendor['name']) ? self::canonical_vendor_name((string) $vendor['name']) : '';
+                    $minimum = isset($vendor['order_minimum']) ? (float) $vendor['order_minimum'] : 0.0;
+                    if ($name !== '' && $minimum > 0) {
+                        $minimums[$name] = $minimum;
+                    }
+                }
+            }
+        }
+        return $minimums;
+    }
+
+    private static function main_vendor_priority(): array {
+        return ['OneStop', 'SanMar', 'S&S Activewear'];
+    }
+
+    private static function canonical_vendor_name(string $vendor): string {
+        $vendor = html_entity_decode(trim($vendor), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $key = strtolower(preg_replace('/\s+/', ' ', $vendor));
+        $aliases = [
+            'one stop' => 'onestop',
+            'onestop' => 'onestop',
+            'sanmar' => 'sanmar',
+            'san mar' => 'sanmar',
+            's&s' => 's&s activewear',
+            's & s' => 's&s activewear',
+            's&s activewear' => 's&s activewear',
+            's & s activewear' => 's&s activewear',
+            'ss activewear' => 's&s activewear',
+        ];
+        return $aliases[$key] ?? $key;
+    }
+
+    private static function display_vendor_name(string $vendor): string {
+        $canonical = self::canonical_vendor_name($vendor);
+        foreach (self::main_vendor_priority() as $name) {
+            if (self::canonical_vendor_name($name) === $canonical) {
+                return $name;
+            }
+        }
+        return trim($vendor);
+    }
+
+    private static function rebalance_main_vendor_lines(array &$vendors): array {
+        $all = [];
+        foreach ($vendors as $vendor_id => $lines) {
+            foreach ($lines as $line) {
+                $line['vendor_id'] = self::display_vendor_name($vendor_id);
+                $all[] = $line;
+            }
+        }
+
+        $main_keys = array_map([self::class, 'canonical_vendor_name'], self::main_vendor_priority());
+        $main_lines = array_filter($all, function($line) use ($main_keys) {
+            return in_array(self::canonical_vendor_name((string) ($line['vendor_id'] ?? '')), $main_keys, true);
+        });
+        if (empty($main_lines)) {
+            return [];
+        }
+
+        $minimums = self::vendor_minimums();
+        $best_vendor = '';
+        foreach (self::main_vendor_priority() as $candidate) {
+            $candidate_key = self::canonical_vendor_name($candidate);
+            $candidate_total = 0.0;
+            foreach ($main_lines as $line) {
+                $candidate_total += self::line_cost_for_vendor($line, $candidate) * (int) ($line['qty'] ?? 0);
+            }
+            $minimum = $minimums[$candidate_key] ?? 0.0;
+            if ($minimum <= 0 || $candidate_total >= $minimum) {
+                $best_vendor = $candidate;
+                break;
+            }
+        }
+
+        if ($best_vendor === '') {
+            return [];
+        }
+
+        $adjustments = [];
+        foreach ($all as &$line) {
+            $from = (string) ($line['vendor_id'] ?? '');
+            if (!in_array(self::canonical_vendor_name($from), $main_keys, true)) {
+                continue;
+            }
+            if (self::canonical_vendor_name($from) === self::canonical_vendor_name($best_vendor)) {
+                $line['vendor_id'] = self::display_vendor_name($best_vendor);
+                continue;
+            }
+            $old_cost = (float) ($line['cost'] ?? 0);
+            $new_cost = self::line_cost_for_vendor($line, $best_vendor);
+            $line['vendor_id'] = self::display_vendor_name($best_vendor);
+            $line['cost'] = $new_cost;
+            $line['line_total'] = $new_cost * (int) ($line['qty'] ?? 0);
+            $line['vendor_code'] = sprintf('%s(%s)', $line['vendor_id'], $line['vendor_item_code'] ?: $line['product_name']);
+            self::update_order_item_vendor((int) $line['order_id'], (int) $line['item_id'], $line['vendor_id'], $line['vendor_item_code'] ?: $line['product_name']);
+            $adjustments[] = [
+                'order_id' => (int) $line['order_id'],
+                'item_id' => (int) $line['item_id'],
+                'item' => $line['vendor_item_code'] ?: $line['product_name'],
+                'from' => self::display_vendor_name($from),
+                'to' => $line['vendor_id'],
+                'old_cost' => $old_cost,
+                'new_cost' => $new_cost,
+            ];
+        }
+        unset($line);
+
+        $vendors = [];
+        foreach ($all as $line) {
+            $vendor_id = self::display_vendor_name((string) ($line['vendor_id'] ?? ''));
+            if ($vendor_id === '') continue;
+            if (!isset($vendors[$vendor_id])) $vendors[$vendor_id] = [];
+            $vendors[$vendor_id][] = $line;
+        }
+
+        return $adjustments;
+    }
+
+    private static function line_cost_for_vendor(array $line, string $vendor): float {
+        $item = trim((string) ($line['vendor_item_code'] ?? $line['product_name'] ?? ''));
+        if ($item !== '' && function_exists('huffer_material_cost')) {
+            $cost = (float) huffer_material_cost(sprintf('%s(%s)', $vendor, $item));
+            if ($cost > 0) {
+                return $cost;
+            }
+        }
+        return (float) ($line['cost'] ?? 0);
+    }
+
+    private static function update_order_item_vendor(int $order_id, int $item_id, string $vendor, string $item_code): void {
+        $order = wc_get_order($order_id);
+        if (!$order) return;
+        $item = $order->get_item($item_id);
+        if (!$item || !method_exists($item, 'update_meta_data')) return;
+        $vendor_code = sprintf('%s(%s)', $vendor, $item_code);
+        $item->update_meta_data('vendor_id', $vendor);
+        $item->update_meta_data('vendor', $vendor);
+        $item->update_meta_data('vendor_item', $item_code);
+        $item->update_meta_data('vendor_item_code', $item_code);
+        $item->update_meta_data('vendor_code', $vendor_code);
+        $item->update_meta_data('Vendor Code', $vendor_code);
+        $item->save();
+        $order->add_order_note(sprintf('Traxs: vendor changed to %s for %s to meet purchasing minimums.', $vendor, $item_code), false, true);
+        $order->save();
+    }
 
     private static function order_item_to_line(WC_Order $order, WC_Order_Item_Product $item, int $item_id): array {
         $product = self::product_or_null($item->get_product());
@@ -556,7 +719,7 @@ class Eject_Service {
         return [
             'order_id'        => (int) $order->get_id(),
             'order_number'    => (string) $order->get_order_number(),
-            'order_edit_url'  => admin_url('post.php?post=' . $order->get_id() . '&action=edit'),
+            'order_edit_url'  => function_exists('rumble_job_details_url') ? rumble_job_details_url($order->get_id()) : add_query_arg('order_id', $order->get_id(), home_url('/rumble/order-details/')),
             'item_id'         => $item_id,
             'product_name'    => $item->get_name(),
             'vendor_id'       => $vendor_id,
@@ -572,7 +735,8 @@ class Eject_Service {
         ];
     }
 
-    public static function vendor_from_item(WC_Order_Item_Product $item, ?WC_Product $product): string {
+    public static function vendor_from_item(WC_Order_Item_Product $item, $product): string {
+        $product = self::product_or_null($product);
         $from_filter = apply_filters('eject_vendor_from_item', '', $item, $product);
         if ($from_filter !== '') return (string) $from_filter;
 
@@ -596,7 +760,8 @@ class Eject_Service {
         return '';
     }
 
-    public static function vendor_item_from_item(WC_Order_Item_Product $item, ?WC_Product $product): string {
+    public static function vendor_item_from_item(WC_Order_Item_Product $item, $product): string {
+        $product = self::product_or_null($product);
         $from_filter = apply_filters('eject_vendor_item_from_item', '', $item, $product);
         if ($from_filter !== '') return (string) $from_filter;
 
@@ -620,7 +785,8 @@ class Eject_Service {
         return $item->get_name();
     }
 
-    public static function vendor_code_from_item(WC_Order_Item_Product $item, ?WC_Product $product): string {
+    public static function vendor_code_from_item(WC_Order_Item_Product $item, $product): string {
+        $product = self::product_or_null($product);
         $order_keys = ['Vendor Code', 'vendor_code'];
         foreach ($order_keys as $key) {
             $value = $item->get_meta($key, true);
@@ -991,9 +1157,24 @@ class Eject_Service {
             }
         }
 
+        $vendor    = get_post_meta($po_id, '_vendor_id', true);
+        $po_number = get_post_meta($po_id, '_po_number', true);
+        if (!$po_number) {
+            $po_number = self::next_po_number((string) $vendor);
+            update_post_meta($po_id, '_po_number', $po_number);
+            update_post_meta($po_id, '_po_date', date_i18n('Y-m-d'));
+            wp_update_post([
+                'ID' => $po_id,
+                'post_status' => 'publish',
+                'post_title' => sprintf('Vendor %s PO %s', $vendor ?: 'Vendor', $po_number),
+            ]);
+        }
+
         update_post_meta($po_id, '_ordered', 1);
         update_post_meta($po_id, '_ordered_at', current_time('mysql'));
+        update_post_meta($po_id, '_ordered_by_user_id', get_current_user_id());
         update_post_meta($po_id, '_has_unordered', $has_unordered ? 1 : 0);
+        delete_post_meta($po_id, '_review_only');
 
         $order_ids = (array) get_post_meta($po_id, '_order_ids', true);
         $order_ids = array_filter(array_map('intval', $order_ids));
@@ -1038,11 +1219,10 @@ class Eject_Service {
                 }
             }
         }
-        $po_number = get_post_meta($po_id, '_po_number', true) ?: $po_id;
-        $vendor    = get_post_meta($po_id, '_vendor_id', true);
         $ordered_at = current_time('mysql');
         $orders_with_items = array_values(array_unique(array_map('intval', array_keys($order_line_items))));
         $orders_to_refresh = array_values(array_unique(array_merge($order_ids, $orders_with_items)));
+        self::attach_orders_to_po($orders_to_refresh, (string) $vendor, (string) $po_number, $po_id);
         foreach ($orders_with_items as $oid) {
             $order = wc_get_order($oid);
             if ($order) {
@@ -1066,10 +1246,14 @@ class Eject_Service {
                 $meta_value = [
                     'po_number' => $po_number,
                     'ordered_at' => $ordered_at,
+                    'ordered_by' => rumble_current_user_first_name(),
+                    'ordered_by_user_id' => get_current_user_id(),
                     'vendor' => $vendor ?: '',
                     'line_summary' => $line_summary,
                 ];
                 update_post_meta($oid, 'traxs_po_ordered', wp_slash(wp_json_encode($meta_value)));
+                $order->update_meta_data('_rumble_goods_ordered_at', $ordered_at);
+                $order->update_meta_data('_rumble_goods_ordered_by', get_current_user_id());
                 $order->save();
                 self::remove_order_needs_reorder($oid, $line_keys);
             }
@@ -1080,6 +1264,25 @@ class Eject_Service {
         }
 
         return ['success' => true, 'po_id' => $po_id];
+    }
+
+    private static function mark_orders_goods_in_vendor_carts(array $order_ids): void {
+        $now = current_time('mysql');
+        $user_id = get_current_user_id();
+        foreach (array_values(array_unique(array_map('intval', $order_ids))) as $oid) {
+            if ($oid <= 0) {
+                continue;
+            }
+            $order = wc_get_order($oid);
+            if (!$order) {
+                continue;
+            }
+            if (!$order->get_meta('_rumble_goods_in_vendor_carts_at')) {
+                $order->update_meta_data('_rumble_goods_in_vendor_carts_at', $now);
+                $order->update_meta_data('_rumble_goods_in_vendor_carts_by', $user_id);
+                $order->save();
+            }
+        }
     }
 
     private static function maybe_set_order_on_order(int $order_id): void {
@@ -1336,6 +1539,7 @@ class Eject_Service {
             $order = wc_get_order($oid);
             if (!$order) continue;
             foreach ($order->get_items('line_item') as $item_id => $item) {
+                if (rumble_is_separator($item)) continue;
                 $product = self::product_or_null($item->get_product());
                 $v = self::vendor_from_item($item, $product);
                 if ($vendor_id && $v !== $vendor_id) continue;
@@ -1363,6 +1567,7 @@ class Eject_Service {
     public static function lines_for_order(WC_Order $order, array $allowed_vendors = []): array {
         $out = [];
         foreach ($order->get_items('line_item') as $item_id => $item) {
+                if (rumble_is_separator($item)) continue;
             $product = self::product_or_null($item->get_product());
             $vendor_id = self::vendor_from_item($item, $product);
             if ($allowed_vendors && !in_array($vendor_id, $allowed_vendors, true)) continue;
@@ -1423,6 +1628,7 @@ class Eject_Service {
     private static function line_keys_for_order(WC_Order $order): array {
         $keys = [];
         foreach ($order->get_items('line_item') as $item) {
+            if (rumble_is_separator($item)) continue;
             $product = self::product_or_null($item->get_product());
             $vendor_item = self::vendor_item_from_item($item, $product);
             if ($vendor_item === '') {

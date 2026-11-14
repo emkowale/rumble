@@ -18,6 +18,7 @@ function rumble_render_form_markup($context='admin'){
           <label>First Name<input name="first_name" required></label>
           <label>Last Name<input name="last_name" required></label>
           <label>Phone<input name="phone" required></label>
+          <p>Opted to receive text updates: No</p>
           <label>Email<input type="email" name="email" required></label>
           <label>Company<input name="company"></label>
         </div>

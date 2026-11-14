@@ -6,20 +6,9 @@ define('RUMBLE_PURCHASING_URL', RUMBLE_URL . 'assets/purchasing/');
 define('RUMBLE_PURCHASING_VERSION', RUMBLE_VERSION . '.purchasing');
 
 function rumble_purchasing_current_user_is_eric(): bool {
-  if (!is_user_logged_in()) return false;
-
-  $user = wp_get_current_user();
-  if (!$user || !$user->exists()) return false;
-
-  $first_name = strtolower(trim((string) get_user_meta($user->ID, 'first_name', true)));
-  $login = strtolower(trim((string) $user->user_login));
-  $display = strtolower(trim((string) $user->display_name));
-  $email_local = strtolower(trim((string) strtok((string) $user->user_email, '@')));
-
-  return $login === 'eric'
-    || $email_local === 'eric'
-    || $first_name === 'eric'
-    || preg_match('/^eric\b/', $display) === 1;
+  return function_exists('rumble_current_user_has_setting')
+    ? rumble_current_user_has_setting('purchasing_users', ['eric'])
+    : false;
 }
 
 function rumble_purchasing_load_legacy(): void {
@@ -55,22 +44,10 @@ function rumble_purchasing_hide_traxs_menu(): void {
   remove_menu_page('eject');
 }
 
+require_once __DIR__.'/purchasing/vendor-ordering.php';
+
 function rumble_purchasing_render_content(): void {
-  if (!rumble_purchasing_current_user_is_eric()) {
-    wp_die('You do not have permission to view this page.');
-  }
-
-  rumble_purchasing_load_legacy();
-  if (!class_exists('Eject_Admin')) {
-    wp_die('Purchasing is unavailable.');
-  }
-
-  ob_start();
-  Eject_Admin::render_page();
-  $html = ob_get_clean();
-  $html = str_replace('Traxs – Vendor Purchase Orders', 'Purchasing', $html);
-  $html = str_replace('Traxs: Purchase Orders', 'Purchasing', $html);
-  echo $html;
+  rumble_vendor_render_page();
 }
 
 function rumble_purchasing_is_frontend_page(): bool {
@@ -79,25 +56,10 @@ function rumble_purchasing_is_frontend_page(): bool {
 }
 
 function rumble_purchasing_enqueue_frontend_assets(): void {
-  if (!rumble_purchasing_current_user_is_eric()) {
-    return;
-  }
-
-  if (!rumble_purchasing_is_frontend_page()) {
-    return;
-  }
-
-  $css_path = RUMBLE_PATH . 'assets/purchasing/admin.css';
-  $js_path = RUMBLE_PATH . 'assets/purchasing/admin.js';
-  $css_ver = file_exists($css_path) ? filemtime($css_path) : RUMBLE_PURCHASING_VERSION;
-  $js_ver = file_exists($js_path) ? filemtime($js_path) : RUMBLE_PURCHASING_VERSION;
-
-  wp_enqueue_style('rumble-purchasing-admin', RUMBLE_PURCHASING_URL . 'admin.css', [], $css_ver);
-  wp_enqueue_script('rumble-purchasing-admin', RUMBLE_PURCHASING_URL . 'admin.js', ['jquery'], $js_ver, true);
-  wp_localize_script('rumble-purchasing-admin', 'TRAXS_BACKEND', [
-    'nonce' => wp_create_nonce('eject_admin'),
-    'ajax_url' => admin_url('admin-ajax.php'),
-  ]);
+  if (!rumble_is_kiosk_page() || !rumble_current_user_can_access()) return;
+  rumble_enqueue_busy_assets();
+  wp_enqueue_style('rumble-vendor-ordering', RUMBLE_PURCHASING_URL.'vendor-ordering.css', ['rumble-front'], filemtime(RUMBLE_PURCHASING_DIR.'../../assets/purchasing/vendor-ordering.css'));
+  wp_enqueue_script('rumble-vendor-ordering', RUMBLE_PURCHASING_URL.'vendor-ordering.js', ['rumble-front', 'rumble-busy'], filemtime(RUMBLE_PURCHASING_DIR.'../../assets/purchasing/vendor-ordering.js'), true);
 }
 
 add_action('init', 'rumble_purchasing_register_post_type');

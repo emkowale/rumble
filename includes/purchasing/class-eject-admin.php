@@ -63,21 +63,21 @@ class Eject_Admin {
 
             <div class="eject-card">
                 <div class="eject-card-header">
-                    <h2>Create POs from On-Hold Orders</h2>
-                    <p>Scans all WooCommerce <strong>On hold</strong> orders, groups items by vendor code, and builds PO numbers using <code>BT-{vendorId}-{MMDDYYYY}-{###}</code>. Cost is pulled from vendor item meta when available.</p>
+                    <h2>Create POs from Order Goods</h2>
+                    <p>Scans all WooCommerce <strong>Order Goods</strong> orders, groups items by vendor, and uses Bumblebee vendor minimums before building the review.</p>
                 </div>
                 <div class="eject-card-body">
-                    <button class="button button-primary" id="eject-generate-pos">Generate POs now</button>
+                    <button class="button button-primary" id="eject-generate-pos">Generate POs Now</button>
                     <span class="spinner eject-spinner"></span>
-                    <div class="eject-hint">Main vendor (SanMar) threshold: you can delete a PO below $200 and rebuild later.</div>
+                    <div class="eject-hint">PO numbers are assigned when you click Order PO.</div>
                     <div id="eject-generation-result"></div>
                 </div>
             </div>
 
             <div class="eject-card">
                 <div class="eject-card-header">
-                    <h2>Existing POs</h2>
-                    <p>Each row shows PO number, total cost, linked WooCommerce orders, and item breakdown by Color → Size.</p>
+                    <h2>Generated POs</h2>
+                    <p>Review one vendor at a time. Main vendor minimums are OneStop $175, SanMar $200, and S&amp;S Activewear $200 unless Bumblebee overrides them.</p>
                 </div>
                 <div class="eject-card-body">
                     <?php if (empty($pos)) : ?>
@@ -87,6 +87,7 @@ class Eject_Admin {
                             <thead>
                                 <tr>
                                     <th>PO #</th>
+                                    <th>Vendor</th>
                                     <th>Total Items</th>
                                     <th>Total Cost</th>
                                     <th>Orders</th>
@@ -161,6 +162,7 @@ class Eject_Admin {
                                         error_log('[Traxs debug] PO meta dump end');
                                     }
                                     $total     = (float) get_post_meta($po->ID, '_total_cost', true);
+                                    $vendor_id = (string) get_post_meta($po->ID, '_vendor_id', true);
                                     $total_items = 0;
                                     foreach ($items as $item) {
                                         $total_items += isset($item['qty']) ? (int)$item['qty'] : 0;
@@ -194,15 +196,16 @@ class Eject_Admin {
                                         return $sizes;
                                     };
                                     ?>
-                                    <tr data-po-id="<?php echo esc_attr($po->ID); ?>">
-                                        <td><?php echo esc_html($po_number); ?></td>
+                                    <tr class="eject-vendor-review-row" data-po-id="<?php echo esc_attr($po->ID); ?>">
+                                        <td><?php echo esc_html($po_number ?: 'Pending'); ?></td>
+                                        <td><strong><?php echo esc_html($vendor_id ?: 'Vendor'); ?></strong></td>
                                         <td><?php echo esc_html($total_items); ?></td>
                                         <td><?php echo wp_kses_post(wc_price($total)); ?></td>
                                         <td>
                                             <?php if (!empty($order_ids)) : ?>
                                                 <div class="eject-order-chips">
                                                     <?php foreach ($order_ids as $oid) : ?>
-                                                        <a class="eject-chip" href="<?php echo esc_url(admin_url('post.php?post=' . absint($oid) . '&action=edit')); ?>" target="_blank" rel="noopener noreferrer">#<?php echo esc_html($oid); ?></a>
+                                                        <a class="eject-chip" href="<?php echo esc_url(function_exists('rumble_job_details_url') ? rumble_job_details_url(absint($oid)) : add_query_arg('order_id', absint($oid), home_url('/rumble/order-details/'))); ?>" target="_blank" rel="noopener noreferrer">#<?php echo esc_html($oid); ?></a>
                                                     <?php endforeach; ?>
                                                 </div>
                                             <?php else : ?>
@@ -243,7 +246,7 @@ class Eject_Admin {
                                                                         $order_numbers = [];
                                                                         if (!empty($order_ids)) {
                                                                             foreach ($order_ids as $oid) {
-                                                                                $order_links[] = admin_url('post.php?post=' . $oid . '&action=edit');
+                                                                                $order_links[] = function_exists('rumble_job_details_url') ? rumble_job_details_url($oid) : add_query_arg('order_id', $oid, home_url('/rumble/order-details/'));
                                                                                 $order = wc_get_order($oid);
                                                                                 if ($order) {
                                                                                     $order_numbers[] = (string)$order->get_order_number();
@@ -257,7 +260,7 @@ class Eject_Admin {
                                                                        $order_ids_json = $order_ids ? wp_json_encode($order_ids) : '';
                                                                         ?>
                                                                         <label class="eject-size-line">
-                                                                            <input type="checkbox" class="eject-size-checkbox" data-code="<?php echo esc_attr($code); ?>" data-color="<?php echo esc_attr($color); ?>" data-size="<?php echo esc_attr($size); ?>" />
+                                                                            <input type="checkbox" class="eject-size-checkbox" data-code="<?php echo esc_attr($code); ?>" data-color="<?php echo esc_attr($color); ?>" data-size="<?php echo esc_attr($size); ?>" checked />
                                                                             <span class="eject-size-text">
                                                                                 <?php if (!empty($order_links)) : ?>
                                                                                 <a class="eject-size-link"<?php echo $order_links_json ? ' data-order-links="' . esc_attr($order_links_json) . '"' : ''; ?><?php echo $order_ids_json ? ' data-order-ids="' . esc_attr($order_ids_json) . '"' : ''; ?><?php echo $order_labels_json ? ' data-order-labels="' . esc_attr($order_labels_json) . '"' : ''; ?> href="<?php echo esc_url($order_links[0]); ?>" target="_blank" rel="noopener noreferrer">
@@ -384,7 +387,7 @@ class Eject_Admin {
                                             <?php if (!empty($order_ids)) : ?>
                                                 <div class="eject-order-chips">
                                                     <?php foreach ($order_ids as $oid) : ?>
-                                                        <a class="eject-chip" href="<?php echo esc_url(admin_url('post.php?post=' . absint($oid) . '&action=edit')); ?>" target="_blank" rel="noopener noreferrer">#<?php echo esc_html($oid); ?></a>
+                                                        <a class="eject-chip" href="<?php echo esc_url(function_exists('rumble_job_details_url') ? rumble_job_details_url(absint($oid)) : add_query_arg('order_id', absint($oid), home_url('/rumble/order-details/'))); ?>" target="_blank" rel="noopener noreferrer">#<?php echo esc_html($oid); ?></a>
                                                     <?php endforeach; ?>
                                                 </div>
                                             <?php else : ?>
@@ -424,7 +427,7 @@ class Eject_Admin {
                                                                         $order_numbers = [];
                                                                         if (!empty($order_ids)) {
                                                                             foreach ($order_ids as $oid) {
-                                                                                $order_links[] = admin_url('post.php?post=' . $oid . '&action=edit');
+                                                                                $order_links[] = function_exists('rumble_job_details_url') ? rumble_job_details_url($oid) : add_query_arg('order_id', $oid, home_url('/rumble/order-details/'));
                                                                                 $order = wc_get_order($oid);
                                                                                 if ($order) {
                                                                                     $order_numbers[] = (string)$order->get_order_number();

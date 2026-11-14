@@ -17,22 +17,6 @@ function rumble_register_roles(){
   if ($admin) $admin->remove_cap('rumble_access');
 }
 
-function rumble_maybe_grant_eric_employee_access(){
-  if (!is_user_logged_in() || !current_user_can('manage_options')) return;
-  $user = wp_get_current_user();
-  if (!$user || !$user->exists() || user_can($user, 'rumble_access')) return;
-
-  $login = strtolower((string) $user->user_login);
-  $display = strtolower((string) $user->display_name);
-  $email_name = strtolower((string) strtok((string) $user->user_email, '@'));
-
-  if (strpos($login, 'eric') !== false || strpos($display, 'eric') !== false || strpos($email_name, 'eric') !== false) {
-    $user->add_cap('rumble_access');
-    update_user_meta($user->ID, '_rumble_employee', '1');
-  }
-}
-add_action('init', 'rumble_maybe_grant_eric_employee_access', 20);
-
 function rumble_render_employee_user_field($user){
   if (!current_user_can('edit_user', $user->ID)) return;
   $roles = (array) $user->roles;
@@ -51,7 +35,7 @@ function rumble_render_employee_user_field($user){
         <?php if ($is_employee_role): ?>
           <p class="description">This user already has the Employee role, so Rumble employee access is included.</p>
         <?php else: ?>
-          <p class="description">For Reporting, the user must also be an administrator.</p>
+          <p class="description">Rumble employee access also includes Reporting.</p>
         <?php endif; ?>
       </td>
     </tr>
