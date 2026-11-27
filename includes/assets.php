@@ -50,3 +50,8 @@ add_action('wp_enqueue_scripts', function(){
     wp_enqueue_style('rumble-front', RUMBLE_URL.'assets/front.css', [], $ver);
   }
 });
+
+// The kiosk supplies its own controls; do not load the storefront button skin.
+add_action('wp_print_styles', function(){
+  if (rumble_is_kiosk_page()) wp_dequeue_style('bear-traxs-buttons');
+}, 1);

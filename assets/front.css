@@ -201,11 +201,6 @@ body.rumble-kiosk .rumble-filter-button,
 .rumble-shipping-link,
 .rumble-repeat-order-link,
 .rumble-freshbooks-link{min-height:42px;padding:0 18px;border:1px solid var(--rumble-action);border-radius:8px;background:linear-gradient(180deg,var(--rumble-action),var(--rumble-action-dark));color:#fff;font-size:14px;font-weight:900;letter-spacing:0;box-shadow:0 8px 18px rgba(23,78,166,.22);cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
-/* Keep the site theme's submit-button treatment out of Rumble order actions. */
-body.rumble-kiosk .rumble-status-form button[type="submit"]{padding:0 18px;border:1px solid var(--rumble-action)!important;border-radius:8px!important;corner-shape:round;background:linear-gradient(180deg,var(--rumble-action),var(--rumble-action-dark))!important;color:#fff!important;line-height:normal}
-body.rumble-kiosk .rumble-status-form button[type="submit"]:focus-visible{outline:0!important;outline-offset:0}
-body.rumble-kiosk .rumble-status-form button[type="submit"]:hover,body.rumble-kiosk .rumble-status-form button[type="submit"]:active{background-position:initial!important}
-body.rumble-kiosk .rumble-status-form button[type="submit"]:active{transform:none}
 .rumble-edit-order-link,
 .rumble-edit-order-link:visited,
 .rumble-edit-order-link:hover,
