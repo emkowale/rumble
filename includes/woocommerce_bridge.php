@@ -306,10 +306,22 @@ function rumble_wc_bridge_size_breakdown($item, $qty){
 }
 
 function rumble_wc_bridge_art_links($item){
+  $located = [];
+  foreach (['front', 'back'] as $location) {
+    $url = esc_url_raw((string) $item->get_meta('_sunstreaker_'.$location.'_art_url', true));
+    if ($url !== '') $located[] = ['url' => $url, 'drive_id' => '', 'type' => 'file', 'location' => $location];
+  }
   if (function_exists('rumble_order_item_art_links') && $item instanceof WC_Order_Item_Product) {
     $links = rumble_order_item_art_links($item);
-    if (!empty($links)) return $links;
+    if (!empty($links)) {
+      $urls = array_column($located, 'url');
+      return array_merge($located, array_values(array_filter($links, static function ($link) use ($urls) {
+        return !in_array($link['url'], $urls, true);
+      })));
+    }
   }
+
+  if ($located) return $located;
 
   if (function_exists('rumble_new_order_art_links')) {
     foreach (['_rumble_art_links', 'Art Links', 'art_links', 'Art Upload'] as $key) {
@@ -1925,6 +1937,8 @@ function rumble_wc_bridge_payload_from_order(WC_Order $order){
     if ($item_code === '' && $affiliate_sku !== '') $item_code = $affiliate_sku;
     $sizes = rumble_wc_bridge_size_breakdown($item, $qty);
     $art_links = rumble_wc_bridge_art_links($item);
+    $reports = function_exists('sunstreaker_order_artwork_reports') ? sunstreaker_order_artwork_reports($item) : [];
+    $decor_method = $reports ? rumble_workorders_line_decor_method($item) : '';
     $items[] = [
       'qty' => $qty,
       'description' => rumble_wc_bridge_clean($item->get_name()),
@@ -1937,7 +1951,7 @@ function rumble_wc_bridge_payload_from_order(WC_Order $order){
       'l' => $sizes['l'],
       'xl' => $sizes['xl'],
       'other' => $sizes['other'],
-      'decor_method' => rumble_wc_bridge_first_item_meta($item, ['Decor Method', 'Decoration Method', 'Production', 'Print Location']),
+      'decor_method' => $decor_method ?: rumble_wc_bridge_first_item_meta($item, ['Decor Method', 'Decoration Method', 'Production', 'Print Location']),
       'price_each' => $unit_price > 0 ? wc_format_decimal($unit_price, wc_get_price_decimals()) : '',
       'sales_tax' => $line_tax_total > 0 ? '1' : '',
       'total' => wc_format_decimal($line_total + $line_tax_total, wc_get_price_decimals()),

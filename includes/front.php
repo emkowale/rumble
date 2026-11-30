@@ -1924,7 +1924,7 @@ function rumble_render_employee_select($name, $label, $selected, $locked = false
               <?php endforeach; ?>
               <?php
                 $decor_selected = array_values(array_filter(array_map('trim', explode(',', $item_value($item_index, 'decor_method'))), 'strlen'));
-                $decor_options = array_values(array_unique(array_merge(['Screen Print', 'DTG', 'Embroidery', 'DTF', 'Cut Vinyl', 'Fullfill'], $decor_selected)));
+                $decor_options = array_values(array_unique(array_merge(['Screen Print', 'DTG', 'Embroidery', 'DTF', 'Cut Vinyl', 'UV'], $decor_selected)));
               ?>
               <details class="rumble-status-dropdown rumble-decor-dropdown" data-rumble-decor>
                 <summary aria-label="Decor methods <?php echo esc_attr((string) $i); ?>"><?php echo esc_html(implode(', ', $decor_selected) ?: 'None selected'); ?></summary>

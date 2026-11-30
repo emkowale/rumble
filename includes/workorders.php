@@ -504,7 +504,7 @@ function rumble_workorders_lines_for_order(WC_Order $order){
       'vendor_item_code' => (string) $vendor_parts['item_code'],
       'vendor_code' => (string) $vendor_parts['vendor'],
       'production' => rumble_workorders_line_decor_method($item),
-      'special_instructions' => (string) $item->get_meta('Special Instructions for production', true),
+      'special_instructions' => rumble_workorders_production_instructions($item),
       'color' => (string) ($item->get_meta('Color', true) ?: $item->get_meta('pa_color', true)),
       'size' => (string) ($item->get_meta('Size', true) ?: $item->get_meta('pa_size', true) ?: $item->get_meta('Sizes', true)),
       'qty' => $qty,
@@ -526,6 +526,7 @@ function rumble_workorders_normalize_lines(WC_Order $order, array $lines){
     }
     if ($item instanceof WC_Order_Item_Product) {
       $line['art_links'] = rumble_workorders_art_links_from_item($item);
+      $line['special_instructions'] = rumble_workorders_production_instructions($item, (string) ($line['special_instructions'] ?? ''));
     } elseif (empty($line['art_links'])) {
       $line['art_links'] = [];
     }
@@ -534,10 +535,29 @@ function rumble_workorders_normalize_lines(WC_Order $order, array $lines){
   return $lines;
 }
 
+function rumble_workorders_production_instructions(WC_Order_Item_Product $item, string $existing = ''): string {
+  $instructions = $existing ?: (string) $item->get_meta('Special Instructions for production', true);
+  if (!function_exists('sunstreaker_order_artwork_reports')) return $instructions;
+  foreach (sunstreaker_order_artwork_reports($item) as $location => $report) {
+    if (empty($report['analysis_version'])) continue;
+    $line = ucfirst($location).' artwork · '.sunstreaker_order_artwork_summary($report);
+    if (strpos($instructions, $line) === false) $instructions = trim($instructions."\n".$line);
+  }
+  return $instructions;
+}
+
 function rumble_workorders_line_decor_method(WC_Order_Item_Product $item){
+  $production = (string) $item->get_meta('Production', true);
+  if ($production !== '') return $production;
+  if (function_exists('sunstreaker_order_artwork_reports')) {
+    $methods = array_filter(array_column(sunstreaker_order_artwork_reports($item), 'method'));
+    if ($methods) {
+      $labels = sunstreaker_decoration_method_choices();
+      return implode(' / ', array_map(static fn($method) => $labels[$method] ?? $method, array_unique($methods)));
+    }
+  }
   return (string) (
-    $item->get_meta('Production', true)
-    ?: $item->get_meta('Decor Method', true)
+    $item->get_meta('Decor Method', true)
     ?: $item->get_meta('decor_method', true)
   );
 }
@@ -1598,7 +1618,10 @@ function rumble_workorders_render_art_pages(TCPDF $pdf, array $art_links, array 
     $pdf->SetFont('helvetica', 'B', 14);
     $design_ref = trim((string) ($art['design_ref'] ?? ''));
     if ($design_ref === '') $design_ref = 'D'.($index + 1);
-    $pdf->Cell(0, 7, 'Design '.$design_ref.' of '.$total, 0, 1, 'L');
+    $location = trim((string) ($art['location'] ?? ''));
+    $heading = 'Design '.$design_ref.' of '.$total;
+    if ($location !== '') $heading .= ' – '.ucwords(str_replace('_', ' ', $location));
+    $pdf->Cell(0, 7, rumble_workorders_pdf_text($heading), 0, 1, 'L');
     $pdf->SetFont('helvetica', '', 9);
     $pdf->Cell(0, 5, rumble_workorders_pdf_text((string) ($job['title'] ?? 'Work Order')), 0, 1, 'L');
 
@@ -1899,12 +1922,14 @@ function rumble_workorders_merge_art_links(array $base, array $next): array {
     $url = trim((string) ($link['url'] ?? ''));
     if ($url === '') continue;
     $drive_id = sanitize_text_field((string) ($link['drive_id'] ?? ''));
-    $key = strtolower($drive_id ?: $url);
+    $location = sanitize_key((string) ($link['location'] ?? ''));
+    $key = strtolower($drive_id ?: $url).'|'.$location;
     $merged[$key] = [
       'url' => esc_url_raw($url),
       'drive_id' => $drive_id,
       'type' => sanitize_key((string) ($link['type'] ?? 'file')),
     ];
+    if ($location !== '') $merged[$key]['location'] = $location;
   }
   return array_values($merged);
 }
@@ -1960,7 +1985,7 @@ function rumble_workorders_art_links_from_item(WC_Order_Item_Product $item): arr
   $raw = $item->get_meta('_rumble_art_links', true);
   if (empty($raw)) $raw = $item->get_meta('Art Links', true);
   if (empty($raw)) $raw = $item->get_meta('art_links', true);
-  if (!empty($raw)) return rumble_workorders_normalize_art_links($raw);
+  if (!empty($raw) && !$item->get_meta('_sunstreaker_front_art_url') && !$item->get_meta('_sunstreaker_back_art_url')) return rumble_workorders_normalize_art_links($raw);
 
   if (function_exists('rumble_wc_bridge_art_links')) {
     $links = rumble_wc_bridge_art_links($item);

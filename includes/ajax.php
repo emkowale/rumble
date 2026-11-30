@@ -1551,12 +1551,14 @@ function rumble_new_order_art_links($raw_links){
       $drive_id = $match[1];
     }
 
-    $key = $drive_id ?: $url;
+    $location = is_array($raw_link) ? sanitize_key((string) ($raw_link['location'] ?? '')) : '';
+    $key = ($drive_id ?: $url).'|'.$location;
     $links[$key] = [
       'url' => $url,
       'drive_id' => sanitize_text_field($drive_id),
       'type' => $is_drive_url && strpos($url, '/folders/') !== false ? 'folder' : 'file',
     ];
+    if ($location !== '') $links[$key]['location'] = $location;
   }
 
   return array_values($links);

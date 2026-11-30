@@ -91,6 +91,8 @@ function rumble_vendor_name($name) {
 function rumble_vendor_requirements($order) {
   $result = [];
   foreach (rumble_consolidate_sizes_for_order($order) as $row) {
+    // Internal decoration/service charges describe work on garments, not additional goods.
+    if (strcasecmp(trim((string)$row['vendor']), 'The Bear Traxs') === 0 && trim((string)$row['item_code']) === '000') continue;
     $ids = $row['item_ids']; sort($ids);
     foreach (['adult', 'youth'] as $group) foreach ($row[$group] as $size => $qty) {
       if ($qty <= 0) continue;
@@ -106,21 +108,37 @@ function rumble_vendor_allocated($order_id, $key, $ordered_only = false) {
   $order = wc_get_order($order_id);
   $stock = $order ? $order->get_meta('_rumble_stock_pulls', true) : [];
   $qty = 0;
+  $requirements = $order ? rumble_vendor_requirements($order) : [];
+  $target = $requirements[$key] ?? [];
   if (is_array($stock)) {
-    $requirements = $order ? rumble_vendor_requirements($order) : [];
     foreach ($stock as $pull) {
       $corrected = rumble_vendor_corrected_line($pull, $requirements);
-      if (($pull['key'] === $key || ($corrected && $corrected['key'] === $key && $corrected['color'] === $pull['color']))) $qty += (int)$pull['qty'];
+      $matches = $pull['key'] === $key || ($corrected && $corrected['key'] === $key && $corrected['color'] === $pull['color']);
+      if (!$matches && $target) {
+        $matches = rumble_vendor_allocation_identity_matches($target, $pull);
+      }
+      if ($matches) $qty += (int)$pull['qty'];
     }
   }
   foreach (rumble_vendor_pos() as $po) {
     if (get_post_meta($po->ID, '_rumble_vendor_cancelled', true)) continue;
     if ($ordered_only && !get_post_meta($po->ID, '_ordered', true)) continue;
     foreach (rumble_vendor_lines($po->ID) as $line) {
-      if ((int)$line['order_id'] === (int)$order_id && $line['key'] === $key) $qty += (int)$line['qty'];
+      if ((int)$line['order_id'] !== (int)$order_id) continue;
+      $matches = $line['key'] === $key;
+      if (!$matches && $target) $matches = rumble_vendor_allocation_identity_matches($target, $line);
+      if ($matches) $qty += (int)$line['qty'];
     }
   }
   return $qty;
+}
+
+/** Match allocations after an order edit replaces the original line IDs/keys. */
+function rumble_vendor_allocation_identity_matches(array $required, array $allocation): bool {
+  foreach (['vendor', 'code', 'color', 'size'] as $field) {
+    if (strtolower(trim((string)($required[$field] ?? ''))) !== strtolower(trim((string)($allocation[$field] ?? '')))) return false;
+  }
+  return true;
 }
 function rumble_vendor_has_legacy($order_id) {
   // Legacy POs lack precise size allocations. Do not silently purchase those orders again.

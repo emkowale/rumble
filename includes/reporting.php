@@ -76,7 +76,7 @@ function rumble_reporting_order_decor_methods(array $order_ids){
 }
 
 function rumble_reporting_decor_filters(array $rows){
-  $options = ['Screen Print', 'DTG', 'Embroidery', 'DTF', 'Cut Vinyl', 'Fullfill'];
+  $options = ['Screen Print', 'DTG', 'Embroidery', 'DTF', 'Cut Vinyl', 'UV'];
   foreach ($rows as $row) $options = array_merge($options, $row['decor_methods'] ?? []);
   $options = array_values(array_unique(array_merge($options, ['No decor method'])));
   $filters = [];
