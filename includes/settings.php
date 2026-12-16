@@ -47,6 +47,11 @@ function rumble_admin_settings_defaults(){
     'shipstation_enabled' => 1,
     'shipping_provider' => '',
     'ravage_enabled' => 0,
+    'pricing_source_url' => '',
+    'pricing_source_name' => '',
+    'pricing_source_version' => '',
+    'pricing_source_imported_at' => '',
+    'pricing_source_status' => 'Not imported',
   ];
 }
 
@@ -150,6 +155,11 @@ function rumble_admin_sanitize_settings($input){
   $clean['shipping_provider'] = in_array($provider, ['easypost', 'shipstation', 'none'], true) ? $provider : 'none';
   $clean['shipstation_enabled'] = $clean['shipping_provider'] === 'shipstation' ? 1 : 0;
   $clean['ravage_enabled'] = empty($input['ravage_enabled']) ? 0 : 1;
+  $clean['pricing_source_url'] = esc_url_raw($input['pricing_source_url'] ?? '');
+  $old = rumble_admin_settings();
+  foreach (['pricing_source_name','pricing_source_version','pricing_source_imported_at','pricing_source_status'] as $key) {
+    $clean[$key] = sanitize_text_field($old[$key] ?? '');
+  }
   return $clean;
 }
 
@@ -171,11 +181,13 @@ function rumble_render_admin_user_select($name, $value, $multiple = false){
 function rumble_render_admin_settings_section(){
   rumble_render_twilio_settings();
   $settings = rumble_admin_settings();
+  $pricing_import_url = wp_nonce_url(admin_url('admin-post.php?action=rumble_pricing_import'), 'rumble_pricing_import');
   ?>
   <section class="rumble-integration-card rumble-integration-card--administration">
     <div class="rumble-integration-card__header"><div><p class="rumble-integration-kicker">Users and workflow</p><h2>Rumble Administration</h2></div></div>
     <p class="rumble-integration-copy">Control access to restricted Rumble features and choose who receives automated tasks and intake notifications.</p>
     <table class="form-table" role="presentation">
+      <tr><th scope="row">Pricing source</th><td><input class="regular-text" type="url" name="<?php echo esc_attr(RUMBLE_ADMIN_SETTINGS_OPTION); ?>[pricing_source_url]" value="<?php echo esc_attr($settings['pricing_source_url']); ?>" placeholder="https://drive.google.com/file/d/.../view"><p class="description">URL of the approved pricing flyer PDF in Google Drive. Rumble will keep the source reference and import record here; pricing is not published until reviewed.</p><?php if ($settings['pricing_source_url'] !== ''): ?><p><a class="button button-secondary" href="<?php echo esc_url($pricing_import_url); ?>">Import pricing source</a></p><?php endif; ?><p><strong>Status:</strong> <?php echo esc_html($settings['pricing_source_status']); ?><?php if ($settings['pricing_source_imported_at'] !== ''): ?> · <?php echo esc_html($settings['pricing_source_imported_at']); ?><?php endif; ?></p></td></tr>
       <tr><th scope="row">Ravage mockups</th><td><label><input type="checkbox" name="<?php echo esc_attr(RUMBLE_ADMIN_SETTINGS_OPTION); ?>[ravage_enabled]" value="1" <?php checked(!empty($settings['ravage_enabled'])); ?>> Enable Create Mockup in the Design dialog for administrators</label><p class="description">Optional. Turn off to hide the editor; existing design links and saved proof images remain available.</p></td></tr>
       <tr><th scope="row">Use FreshBooks</th><td><label><input type="checkbox" name="<?php echo esc_attr(RUMBLE_ADMIN_SETTINGS_OPTION); ?>[freshbooks_enabled]" value="1" <?php checked(!empty($settings['freshbooks_enabled'])); ?>> FreshBooks manages invoices and payments</label><p class="description">When unchecked, Invoice users see and send Rumble-native invoices only.</p></td></tr>
       <tr><th scope="row"><label for="rumble_shipping_provider">Shipping software</label></th><td><select id="rumble_shipping_provider" name="<?php echo esc_attr(RUMBLE_ADMIN_SETTINGS_OPTION); ?>[shipping_provider]"><option value="easypost" <?php selected(rumble_shipping_provider(), 'easypost'); ?>>EasyPost</option><option value="shipstation" <?php selected(rumble_shipping_provider(), 'shipstation'); ?>>ShipStation</option><option value="none" <?php selected(rumble_shipping_provider(), 'none'); ?>>None</option></select><p class="description">Rumble shows and uses only the selected shipping workflow. None removes Shipping as a fulfillment choice while keeping Delivery and Pickup.</p></td></tr>
@@ -191,3 +203,30 @@ function rumble_render_admin_settings_section(){
   </section>
   <?php
 }
+
+add_action('admin_post_rumble_pricing_import', function(){
+  if (!current_user_can('manage_options') || !rumble_freshbooks_current_user_is_eric()) wp_die('Permission denied.', '', ['response' => 403]);
+  check_admin_referer('rumble_pricing_import');
+  $settings = rumble_admin_settings();
+  $url = esc_url_raw($settings['pricing_source_url'] ?? '');
+  if ($url === '') wp_die('Save a Google Drive pricing PDF URL first.');
+  $download_url = $url;
+  if (preg_match('~/file/d/([^/]+)~', $url, $match)) {
+    $download_url = 'https://drive.usercontent.google.com/download?id='.rawurlencode($match[1]).'&export=download&confirm=t';
+  }
+  $response = wp_remote_head($download_url, ['timeout' => 20, 'redirection' => 3]);
+  if (is_wp_error($response)) {
+    $settings['pricing_source_status'] = 'Import failed: '.$response->get_error_message();
+  } else {
+    $code = (int) wp_remote_retrieve_response_code($response);
+    $type = strtolower((string) wp_remote_retrieve_header($response, 'content-type'));
+    $settings['pricing_source_name'] = basename((string) wp_parse_url($url, PHP_URL_PATH)) ?: 'Google Drive pricing source';
+    $settings['pricing_source_version'] = gmdate('Y-m-d');
+    $settings['pricing_source_imported_at'] = current_time('mysql');
+    $settings['pricing_source_status'] = ($code >= 200 && $code < 400) ? 'Source reachable; review and publish manually' : 'Import failed: HTTP '.$code;
+    if ($code >= 200 && $code < 400 && $type !== '' && strpos($type, 'pdf') === false) $settings['pricing_source_status'] .= ' (Drive returned '.$type.')';
+  }
+  update_option(RUMBLE_ADMIN_SETTINGS_OPTION, $settings, false);
+  wp_safe_redirect(add_query_arg(['page' => 'rumble-freshbooks-auth', 'rumble_pricing_imported' => '1'], admin_url('admin.php')));
+  exit;
+});

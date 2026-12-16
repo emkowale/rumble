@@ -1,6 +1,6 @@
 .rumble-price-cell{position:relative;display:block;min-width:0;min-height:42px}
 .rumble-items-row>.rumble-price-cell{border-right:1px solid #111827;border-bottom:1px solid #111827}
-.rumble-price-cell input{width:100%;height:100%;min-height:42px;padding-right:20px!important;border:0!important;border-radius:0!important}
+.rumble-price-cell input{width:100%;height:100%;min-height:42px;padding-right:22px!important;border:0!important;border-radius:0!important;font-size:13px;letter-spacing:-.1px}
 button.rumble-price-helper{position:absolute;right:2px;top:2px;display:flex;align-items:center;justify-content:center;width:18px;height:18px;min-width:18px;min-height:18px;padding:0;border:1px solid currentColor;border-radius:50%;background:#fff;color:var(--rumble-action,#174ea6);font-size:12px;font-weight:900;line-height:1;cursor:pointer}
 button.rumble-price-helper:hover,button.rumble-price-helper:focus{background:#e7efff;outline:2px solid #719be0;outline-offset:1px}
 .rumble-price-overlay[hidden],.rumble-price-dialog [hidden]{display:none!important}

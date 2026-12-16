@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.8] - 2026-12-16
+
+### Changes
+* chore(release): v0.3.7 (72eec83)
+* chore: make GitHub release upload optional when unauthenticated (1c42410)
+
+
 ## [0.3.7] - 2026-12-16
 
 ### Changes

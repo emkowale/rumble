@@ -300,7 +300,7 @@ body.rumble-kiosk .rumble-filter-button:disabled,
 .rumble-customer-lookup span{color:var(--rumble-muted);font-size:12px;line-height:1.25}
 .rumble-items-fieldset{margin-top:8px!important;overflow-x:auto}
 .rumble-items-table{width:100%;min-width:0;border-top:1px solid #111827;border-left:1px solid #111827}
-.rumble-items-row{display:grid;grid-template-columns:40px 48px 110px 65px minmax(85px,1fr) 44px 110px 30px 30px 30px 30px 34px 46px 105px 64px 48px 82px}
+.rumble-items-row{display:grid;grid-template-columns:40px 48px 110px 65px minmax(85px,1fr) 44px 110px 30px 30px 30px 30px 34px 46px 105px 84px 48px 82px}
 .rumble-items-row:not(.rumble-items-head){cursor:grab}
 .rumble-items-row > span,
 .rumble-items-row > button.rumble-row-handle,
