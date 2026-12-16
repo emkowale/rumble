@@ -316,7 +316,7 @@ ok "Built ${ART_DIR}/${ZIP_NAME}"
 # ==== GITHUB RELEASE (OPTIONAL) ===============================================
 if [[ "$SKIP_GITHUB_RELEASE" == "1" ]]; then
   warn "GitHub release publishing disabled via RUMBLE_SKIP_GITHUB_RELEASE=1"
-elif command -v gh >/dev/null 2>&1; then
+elif command -v gh >/dev/null 2>&1 && gh auth status -h github.com >/dev/null 2>&1; then
   step "Publishing GitHub release v${NEXT}"
   if gh release view "v${NEXT}" >/dev/null 2>&1; then
     warn "Release exists — updating asset"
@@ -326,7 +326,7 @@ elif command -v gh >/dev/null 2>&1; then
   fi
   ok "Release v${NEXT} published"
 else
-  warn "gh not installed; skipped GitHub release"
+  warn "GitHub CLI is unavailable or unauthenticated; skipped GitHub release upload"
 fi
 
 rm -rf package
