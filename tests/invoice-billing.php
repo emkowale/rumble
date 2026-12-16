@@ -136,7 +136,7 @@ $order->billing['address_2'] = 'Keep suite';
 $order->billing['country'] = 'US';
 $preserved_shipping = $order->shipping;
 $_POST = ['invoice_id' => 27, 'company' => 'Updated company', 'buyer_first' => 'Billing', 'buyer_last' => 'Person',
-  'phone' => '555-123-4567', 'billing_street' => 'New street', 'billing_city' => 'Freeland', 'billing_state' => 'MI', 'billing_zip' => '48623',
+  'phone' => '555-123-4567', 'billing_street' => 'New street', 'billing_city' => 'Test City', 'billing_state' => 'MI', 'billing_zip' => '00000',
   'email' => 'billing@example.invalid', 'email_extra' => ['accounts@example.invalid'],
   'shipping_street' => 'Must ignore', 'job_name' => 'Must ignore', 'needed_by' => '2099-01-01'];
 try { rumble_invoice_billing_save(); throw new RuntimeException('Expected redirect'); } catch (BillingTestRedirect $e) {}

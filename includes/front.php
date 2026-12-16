@@ -47,6 +47,12 @@ add_action('template_redirect', function(){
   if (!isset($wp_query->query_vars['rumble']) && !$is_rumble_path) return;
   if (!is_user_logged_in()) auth_redirect();
   if (!rumble_current_user_can_access()) wp_die('You do not have access to Rumble.', 'Rumble Access Denied', ['response' => 403]);
+  if ($screen === 'status-details' && ($_POST['action'] ?? '') === 'rumble_import_prospects') {
+    $result = rumble_import_prospects_dump($_POST['prospects_dump'] ?? '', $_POST['_wpnonce'] ?? '');
+    $redirect = add_query_arg(['status' => 'prospects', 'prospects_imported' => absint($result['created'] ?? 0), 'prospects_skipped' => absint($result['skipped'] ?? 0)], home_url('/rumble/status-details/'));
+    wp_safe_redirect($redirect);
+    exit;
+  }
   $screen = isset($wp_query->query_vars['rumble_screen']) ? (string) $wp_query->query_vars['rumble_screen'] : '';
   if ($screen === '' && $path === 'rumble/repeats') $screen = 'repeats';
   if ($screen === '' && $path === 'rumble/new-order') $screen = 'new-order';
@@ -381,6 +387,7 @@ function rumble_dashboard_production_calendar(array $jobs){
 }
 function rumble_dashboard_stage_definitions(){
   return [
+    'Prospects' => ['prospect'],
     'Draft' => ['rumble-draft', 'checkout-draft', 'draft'],
     'Design Approval' => ['art-approval'],
     'Quote' => ['quote', 'rumble_quote'],
@@ -398,6 +405,7 @@ function rumble_dashboard_stage_definitions(){
 
 function rumble_dashboard_stage_for_job($job){
   $status = $job['raw_status'] ?? '';
+  if ($status === 'prospect') return 'Prospects';
   if (in_array($status, ['rumble-draft', 'checkout-draft', 'draft'], true)) return 'Draft';
   if ($status === 'art-approval') return 'Design Approval';
   if ($status === 'rumble_quote') return 'Quote';
@@ -421,6 +429,46 @@ function rumble_dashboard_stage_slug($name){
 
 function rumble_status_details_url($stage_slug){
   return add_query_arg('status', sanitize_title($stage_slug), home_url('/rumble/status-details/'));
+}
+
+function rumble_import_prospects_dump($raw, $nonce = ''){
+  if (!wp_verify_nonce(sanitize_text_field(wp_unslash($nonce)), 'rumble_prospects_dump')) wp_die('Security check failed.', 'Rumble Access Denied', ['response' => 403]);
+  if (!rumble_current_user_can_access() || !function_exists('wc_create_order')) wp_die('You do not have access to import prospects.', 'Rumble Access Denied', ['response' => 403]);
+  $lines = preg_split('/\r\n|\r|\n/', wp_unslash((string) $raw));
+  $city = '';
+  $created = 0;
+  $skipped = 0;
+  $total = count($lines);
+  for ($i = 0; $i < $total; $i++) {
+    $line = trim((string) $lines[$i]);
+    if (preg_match('/^(.+)\s+\(\d+\)$/', $line, $city_match)) { $city = rumble_clean($city_match[1]); continue; }
+    $parts = array_map('trim', explode(' · ', $line));
+    if (count($parts) !== 3 || !preg_match('/^[0-9+().\- ]{7,}$/', $parts[2])) continue;
+    $description = trim((string) ($lines[$i + 1] ?? ''));
+    $opening = trim((string) ($lines[$i + 3] ?? ''));
+    if ($description === '' || $opening === '' || $city === '') continue;
+    $key = hash('sha256', strtolower($city . '|' . $parts[0] . '|' . $parts[2]));
+    $found = wc_get_orders(['limit' => 1, 'return' => 'objects', 'status' => array_keys(wc_get_order_statuses()), 'meta_key' => '_rumble_prospect_source_key', 'meta_value' => $key]);
+    if ($found) { $skipped++; continue; }
+    $order = wc_create_order(['created_via' => 'rumble_prospect_import']);
+    if (is_wp_error($order)) continue;
+    $order->set_status('prospect');
+    $order->set_billing_company(rumble_clean($parts[0]));
+    $order->set_billing_phone(sanitize_text_field($parts[2]));
+    $order->set_billing_city($city);
+    $order->set_customer_note(rumble_clean_multiline_note($description . "\n\n" . $opening));
+    $order->update_meta_data('_rumble_job_name', rumble_clean($parts[0]));
+    $order->update_meta_data('_rumble_prospect_source_key', $key);
+    $order->update_meta_data('_rumble_prospect_city', $city);
+    $order->update_meta_data('_rumble_prospect_industry', rumble_clean($parts[1]));
+    $order->update_meta_data('_rumble_prospect_description', rumble_clean($description));
+    $order->update_meta_data('_rumble_prospect_call_opening', rumble_clean($opening));
+    $order->update_meta_data('_rumble_intake_state', 'prospect');
+    $order->save();
+    $created++;
+    $i += 3;
+  }
+  return ['created' => $created, 'skipped' => $skipped];
 }
 
 function rumble_assigned_to_me_status_slug(){
@@ -595,6 +643,8 @@ function rumble_dashboard_orders(){
     'orderby' => 'date',
     'order' => 'DESC',
     'status' => [
+      'prospect',
+      'wc-prospect',
       'rumble-draft',
       'wc-rumble-draft',
       'checkout-draft',
@@ -642,6 +692,8 @@ function rumble_dashboard_orders(){
     'orderby' => 'date',
     'order' => 'DESC',
     'status' => [
+      'prospect',
+      'wc-prospect',
       'rumble-draft',
       'wc-rumble-draft',
       'checkout-draft',
@@ -980,6 +1032,7 @@ function rumble_dashboard_job_from_order($order){
 
 function rumble_order_status_label($status){
   $labels = [
+    'prospect' => 'Prospects',
     'rumble-draft' => 'Draft',
     'checkout-draft' => 'Draft',
     'draft' => 'Draft',
@@ -1001,6 +1054,7 @@ function rumble_order_status_label($status){
 
 function rumble_order_status_options(){
   return [
+    'prospect' => 'Prospects',
     'rumble-draft' => 'Draft',
     'art-approval' => 'Design Approval',
     'quote' => 'Quote',
@@ -1082,29 +1136,32 @@ function rumble_render_order_detail_actions(WC_Order $order){
         <input type="hidden" name="order_id" value="<?php echo esc_attr((string) $order->get_id()); ?>">
       </form>
     <?php endif; ?>
-    <?php if ($context['show_shipstation_export']): ?>
-      <?php rumble_shipstation_render_export_button($order, 'rumble-form'); ?>
-    <?php endif; ?>
     <?php if ($context['is_completed_order']): ?>
       <div class="rumble-completed-repeat-bar">
         <label>Status <strong>Completed</strong></label>
         <a class="rumble-repeat-order-link" href="<?php echo esc_url(rumble_repeat_order_url($order->get_id())); ?>">Create Repeat Order</a>
+        <?php if (function_exists('rumble_shipping_render_tracking_link')) rumble_shipping_render_tracking_link($order); ?>
       </div>
     <?php else: ?>
       <form class="rumble-status-form" data-rumble-order-id="<?php echo esc_attr((string) $order->get_id()); ?>" data-rumble-current-status="<?php echo esc_attr($context['selected_status']); ?>">
-        <label>Status
-          <select name="status">
-            <?php foreach (rumble_order_status_options_for_order($order) as $value => $label): ?>
-              <option value="<?php echo esc_attr($value); ?>" <?php selected($context['selected_status'], $value); ?>><?php echo esc_html($label); ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <?php if ($context['show_update_freshbooks']): ?>
-          <button type="button" class="rumble-freshbooks-button" data-rumble-freshbooks-invoice data-rumble-freshbooks-action="update" data-rumble-order-id="<?php echo esc_attr((string) $order->get_id()); ?>">Update FreshBooks Invoice</button>
-        <?php elseif ($context['show_create_freshbooks']): ?>
-          <button type="button" class="rumble-freshbooks-button" data-rumble-freshbooks-invoice data-rumble-order-id="<?php echo esc_attr((string) $order->get_id()); ?>">Create FreshBooks Invoice</button>
-        <?php elseif ($context['show_create_invoice'] || $context['show_update_invoice']): ?>
-          <button type="submit" form="rumble-create-invoice-<?php echo esc_attr((string) $order->get_id()); ?>"><?php echo $context['show_update_invoice'] ? 'Update Invoice' : 'Create Invoice'; ?></button>
+        <div class="rumble-action-group rumble-action-group--primary <?php echo function_exists('rumble_shipping_order_tracking') && rumble_shipping_order_tracking($order) ? 'has-tracking' : 'no-tracking'; ?>" data-rumble-action-group="order">
+          <label>Status
+            <select name="status" aria-label="Order status">
+              <?php foreach (rumble_order_status_options_for_order($order) as $value => $label): ?>
+                <option value="<?php echo esc_attr($value); ?>" <?php selected($context['selected_status'], $value); ?>><?php echo esc_html($label); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <button type="button" data-rumble-update-order-button>Update</button>
+          <?php if ($context['show_edit_order']): ?>
+            <a class="rumble-edit-order-link" href="<?php echo esc_url(rumble_new_order_url($order->get_id())); ?>" data-rumble-edit-order-link>Edit</a>
+          <?php endif; ?>
+          <?php if (function_exists('rumble_shipping_render_tracking_link')) rumble_shipping_render_tracking_link($order); ?>
+        <details class="rumble-action-group rumble-action-group--more" data-rumble-action-group="more">
+          <summary>More Actions</summary>
+          <div class="rumble-more-actions-menu">
+        <?php if (!$context['is_completed_order']): ?>
+          <a class="rumble-edit-order-link" href="<?php echo esc_url(rumble_add_ons_order_url($order->get_id())); ?>">Add ons</a>
         <?php endif; ?>
         <?php if ($context['show_shipstation_export']): ?>
           <?php rumble_shipstation_render_export_button($order, 'rumble-button'); ?>
@@ -1115,7 +1172,13 @@ function rumble_render_order_detail_actions(WC_Order $order){
         <?php if ($order->get_status() === 'on-hold'): ?>
           <button type="button" data-rumble-vendor-add="<?php echo esc_attr((string) $order->get_id()); ?>">Add to Purchasing Cart</button>
         <?php endif; ?>
-
+        <?php if ($context['show_update_freshbooks']): ?>
+          <button type="button" class="rumble-freshbooks-button" data-rumble-freshbooks-invoice data-rumble-freshbooks-action="update" data-rumble-order-id="<?php echo esc_attr((string) $order->get_id()); ?>">Update FreshBooks Invoice</button>
+        <?php elseif ($context['show_create_freshbooks']): ?>
+          <button type="button" class="rumble-freshbooks-button" data-rumble-freshbooks-invoice data-rumble-order-id="<?php echo esc_attr((string) $order->get_id()); ?>">Create FreshBooks Invoice</button>
+        <?php elseif ($context['show_create_invoice'] || $context['show_update_invoice']): ?>
+          <button type="submit" form="rumble-create-invoice-<?php echo esc_attr((string) $order->get_id()); ?>"><?php echo $context['show_update_invoice'] ? 'Update Invoice' : 'Create Invoice'; ?></button>
+        <?php endif; ?>
         <?php if ($context['show_print_work_order']): ?>
           <button type="submit" form="<?php echo esc_attr($context['print_work_order_form_id']); ?>">Print Work Order</button>
         <?php endif; ?>
@@ -1125,14 +1188,10 @@ function rumble_render_order_detail_actions(WC_Order $order){
         <?php if ($context['show_send_art_approval']): ?>
           <button type="button" data-rumble-send-art-approval-button data-rumble-order-id="<?php echo esc_attr((string) $order->get_id()); ?>">Send Design Approval</button>
         <?php endif; ?>
-        <?php if ($context['show_edit_order']): ?>
-          <a class="rumble-edit-order-link" href="<?php echo esc_url(rumble_new_order_url($order->get_id())); ?>" data-rumble-edit-order-link>Edit</a>
-        <?php endif; ?>
-        <?php if (!$context['is_completed_order']): ?>
-          <a class="rumble-edit-order-link" href="<?php echo esc_url(rumble_add_ons_order_url($order->get_id())); ?>">Add ons</a>
-        <?php endif; ?>
-        <button type="button" data-rumble-update-order-button>Update</button>
         <?php rumble_render_order_remove_button($order); ?>
+          </div>
+        </details>
+        </div>
       </form>
     <?php endif; ?>
     <?php if (function_exists('rumble_vendor_order_summary')) rumble_vendor_order_summary($order); ?>
@@ -1338,6 +1397,7 @@ function rumble_render_dashboard_screen(){
           </div>
         </div>
 
+        <div class="rumble-stage-scrollbar-top" aria-label="Conveyor belt horizontal scroll" tabindex="0"><div></div></div>
         <div class="rumble-stage-board">
           <?php foreach ($stages as $stage): ?>
             <article class="rumble-stage" data-rumble-stage-url="<?php echo esc_url($stage['url']); ?>">
@@ -1507,6 +1567,22 @@ function rumble_render_status_details_screen(){
         </div>
       </section>
 
+      <?php if ($selected['slug'] === 'prospects'): ?>
+        <?php if (isset($_GET['prospects_imported'])): ?>
+          <div class="rumble-panel rumble-prospects-import-result" role="status">Imported <?php echo esc_html((string) absint($_GET['prospects_imported'])); ?> prospect<?php echo absint($_GET['prospects_imported']) === 1 ? '' : 's'; ?>. <?php echo esc_html((string) absint($_GET['prospects_skipped'] ?? 0)); ?> duplicate<?php echo absint($_GET['prospects_skipped'] ?? 0) === 1 ? '' : 's'; ?> skipped.</div>
+        <?php endif; ?>
+        <section class="rumble-panel rumble-prospects-dump" data-rumble-prospects-dump hidden>
+          <div class="rumble-section-head"><div><p class="rumble-eyebrow">Add prospects</p><h2>Paste Juan's prospect list</h2></div></div>
+          <p>Use the city heading, then each business line, description, and call opening in the same format as the original prospect dump.</p>
+          <form method="post" action="<?php echo esc_url(home_url('/rumble/status-details/')); ?>">
+            <input type="hidden" name="action" value="rumble_import_prospects">
+            <input type="hidden" name="_wpnonce" value="<?php echo esc_attr(wp_create_nonce('rumble_prospects_dump')); ?>">
+            <textarea name="prospects_dump" rows="16" required placeholder="Saginaw (2)\nBusiness Name · Industry · 989-555-0100\nDescription of the business.\nAsk for the manager. Offer staff apparel.\nHi, this is Beth with Bear Traxs in Freeland. Who handles orders for staff apparel?"></textarea>
+            <p><button type="submit">Import Prospects</button></p>
+          </form>
+        </section>
+      <?php endif; ?>
+
       <section class="rumble-panel rumble-status-detail-screen">
         <div class="rumble-section-head">
           <div>
@@ -1517,6 +1593,9 @@ function rumble_render_status_details_screen(){
               <h2><?php echo esc_html((string) $selected['count']); ?> active <?php echo esc_html($selected['slug'] === 'todo' ? ($selected['count'] === 1 ? 'task' : 'tasks') : ($selected['count'] === 1 ? 'order' : 'orders')); ?></h2>
             <?php endif; ?>
           </div>
+          <?php if ($selected['slug'] === 'prospects'): ?>
+            <button type="button" class="rumble-status-detail-dump-button" data-rumble-prospects-dump-toggle>Prospects Dump</button>
+          <?php endif; ?>
         </div>
 
         <div class="rumble-status-metrics">
@@ -1897,7 +1976,7 @@ function rumble_render_employee_select($name, $label, $selected, $locked = false
             <div class="rumble-items-row<?php echo $item_value($item_index, 'row_type') === 'separator' ? ' is-separator' : ''; ?>" role="row">
               <input type="hidden" name="items[<?php echo esc_attr((string) $i); ?>][row_type]" value="<?php echo esc_attr($item_value($item_index, 'row_type')); ?>" data-rumble-row-type>
               <button type="button" class="rumble-row-handle" data-rumble-drag-row aria-label="Move line item <?php echo esc_attr((string) $i); ?>" title="Move line item"><span class="screen-reader-text">Move line item <?php echo esc_html((string) $i); ?></span></button>
-              <input aria-label="Quantity <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][qty]" inputmode="numeric" pattern="[0-9]*" placeholder="Qty" value="<?php echo esc_attr($item_value($item_index, 'qty')); ?>" data-rumble-qty data-rumble-number-only readonly>
+              <input aria-label="Quantity <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][qty]" inputmode="numeric" pattern="[0-9]*" value="<?php echo esc_attr($item_value($item_index, 'qty')); ?>" data-rumble-qty data-rumble-number-only readonly>
               <select aria-label="Vendor <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][vendor_code]" data-rumble-vendor>
                 <option value=""></option>
                 <?php foreach ($vendors as $vendor): ?>
@@ -1911,16 +1990,16 @@ function rumble_render_employee_select($name, $label, $selected, $locked = false
                 <?php endif; ?>
               </select>
               <input type="hidden" name="items[<?php echo esc_attr((string) $i); ?>][vendor]" value="<?php echo esc_attr($item_value($item_index, 'vendor')); ?>" data-rumble-vendor-name>
-              <input aria-label="Item code <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][item_code]" placeholder="Item Code" value="<?php echo esc_attr($item_value($item_index, 'item_code')); ?>" data-rumble-item-code>
-              <textarea aria-label="Description <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][description]" rows="1" placeholder="Description" data-rumble-description><?php echo esc_textarea($item_value($item_index, 'description')); ?></textarea>
+              <input aria-label="Item code <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][item_code]" value="<?php echo esc_attr($item_value($item_index, 'item_code')); ?>" data-rumble-item-code>
+              <textarea aria-label="Description <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][description]" rows="1" data-rumble-description><?php echo esc_textarea($item_value($item_index, 'description')); ?></textarea>
               <label class="rumble-art-cell">
                 <span class="screen-reader-text">Design links <?php echo esc_html((string) $i); ?></span>
                 <input type="hidden" name="items[<?php echo esc_attr((string) $i); ?>][art_links]" value="<?php echo esc_attr($item_raw_value($item_index, 'art_links')); ?>" data-rumble-art-links>
                 <button type="button" class="rumble-art-button" data-rumble-art-button aria-label="Add design links for line <?php echo esc_attr((string) $i); ?>">Design</button>
               </label>
-              <textarea aria-label="Color <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][color]" rows="1" placeholder="Color"><?php echo esc_textarea($item_value($item_index, 'color')); ?></textarea>
+              <textarea aria-label="Color <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][color]" rows="1"><?php echo esc_textarea($item_value($item_index, 'color')); ?></textarea>
               <?php foreach ($sizes as $size): ?>
-                <input aria-label="<?php echo esc_attr($size . ' quantity ' . $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][<?php echo esc_attr(strtolower($size)); ?>]" inputmode="numeric" pattern="[0-9]*" placeholder="<?php echo esc_attr($size); ?>" value="<?php echo esc_attr($item_value($item_index, strtolower($size))); ?>" data-rumble-size-qty data-rumble-number-only>
+                <input aria-label="<?php echo esc_attr($size . ' quantity ' . $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][<?php echo esc_attr(strtolower($size)); ?>]" inputmode="numeric" pattern="[0-9]*" value="<?php echo esc_attr($item_value($item_index, strtolower($size))); ?>" data-rumble-size-qty data-rumble-number-only>
               <?php endforeach; ?>
               <?php
                 $decor_selected = array_values(array_filter(array_map('trim', explode(',', $item_value($item_index, 'decor_method'))), 'strlen'));
@@ -1935,11 +2014,11 @@ function rumble_render_employee_select($name, $label, $selected, $locked = false
                   <?php endforeach; ?>
                 </div>
               </details>
-              <input aria-label="Price each <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][price_each]" inputmode="decimal" placeholder="Price Each" value="<?php echo esc_attr($item_value($item_index, 'price_each')); ?>" data-rumble-currency data-rumble-price>
+              <input aria-label="Price each <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][price_each]" inputmode="decimal" value="<?php echo esc_attr($item_value($item_index, 'price_each')); ?>" data-rumble-currency data-rumble-price>
               <label class="rumble-tax-check"><span class="screen-reader-text">Sales tax <?php echo esc_html((string) $i); ?></span><input type="checkbox" name="items[<?php echo esc_attr((string) $i); ?>][sales_tax]" value="1" <?php checked($item_value($item_index, 'sales_tax'), '1'); ?> data-rumble-sales-tax></label>
               <label class="rumble-total-cell">
                 <span class="screen-reader-text">Total <?php echo esc_html((string) $i); ?></span>
-                <input aria-label="Total <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][total]" placeholder="Total" value="<?php echo esc_attr($item_value($item_index, 'total')); ?>" data-rumble-total readonly>
+                <input aria-label="Total <?php echo esc_attr((string) $i); ?>" name="items[<?php echo esc_attr((string) $i); ?>][total]" value="<?php echo esc_attr($item_value($item_index, 'total')); ?>" data-rumble-total readonly>
                 <button type="button" class="rumble-line-action rumble-line-delete" data-rumble-delete-row aria-label="Delete line item <?php echo esc_attr((string) $i); ?>" title="Delete line item">X</button>
                 <button type="button" class="rumble-line-action rumble-line-separator" data-rumble-add-separator title="Add separator below this line" aria-label="Add separator below this line">+</button>
                 <button type="button" class="rumble-line-action rumble-line-duplicate" data-rumble-duplicate-row aria-label="Duplicate line item <?php echo esc_attr((string) $i); ?>" title="Duplicate line item">+</button>
@@ -2068,6 +2147,18 @@ function rumble_render_job_details_screen(){
   $intake_notes = trim((string) ($order->get_customer_note() ?: ($payload['notes'] ?? '')));
   if (absint($order->get_meta('_rumble_customer_notes_comment_id'))) $intake_notes = '';
   $items = rumble_job_detail_items($order, $payload);
+  $detail_size_keys = ['xs' => 'XS', 's' => 'S', 'm' => 'M', 'l' => 'L', 'xl' => 'XL', 'other' => 'Other'];
+  $detail_visible_sizes = [];
+  foreach ($detail_size_keys as $detail_size_key => $detail_size_label) {
+    foreach ($items as $detail_item) {
+      if (!rumble_is_separator($detail_item) && absint($detail_item[$detail_size_key] ?? 0) > 0) {
+        $detail_visible_sizes[$detail_size_key] = true;
+        break;
+      }
+    }
+  }
+  $detail_size_column_count = count($detail_visible_sizes);
+  $detail_grid_columns = '78px 60px minmax(100px,1.15fr) 45px 78px ' . ($detail_size_column_count ? 'repeat(' . $detail_size_column_count . ',32px) ' : '') . 'minmax(78px,.85fr) 60px 48px 80px';
   $sales_tax_total = rumble_job_detail_sales_tax_total($order, $payload);
   $subtotal_minus_tax = max(0, (float) $order->get_total() - $sales_tax_total);
   $shipping_total = (float) $order->get_shipping_total() + (float) $order->get_shipping_tax();
@@ -2111,18 +2202,15 @@ function rumble_render_job_details_screen(){
 	        <div class="rumble-detail-card">
 	          <h3>Items</h3>
 	          <div class="rumble-detail-items rumble-detail-items-grid">
-	            <div class="rumble-detail-items-row rumble-detail-items-head">
+            <div class="rumble-detail-items-row rumble-detail-items-head" style="grid-template-columns:<?php echo esc_attr($detail_grid_columns); ?>">
 		              <span>Vendor</span>
 		              <span>Item Code</span>
 		              <span>Description</span>
 		              <span>Design</span>
 		              <span>Color</span>
-	              <span>XS</span>
-	              <span>S</span>
-	              <span>M</span>
-	              <span>L</span>
-	              <span>XL</span>
-	              <span>Other</span>
+	              <?php foreach ($detail_size_keys as $detail_size_key => $detail_size_label): if (!empty($detail_visible_sizes[$detail_size_key])): ?>
+	                <span><?php echo esc_html($detail_size_label); ?></span>
+	              <?php endif; endforeach; ?>
 	              <span>Decor Method</span>
 	              <span>Price Each</span>
 	              <span>Sales Tax</span>
@@ -2132,18 +2220,15 @@ function rumble_render_job_details_screen(){
                       <?php if (rumble_is_separator($item)): ?>
                         <div class="rumble-detail-items-row rumble-separator-heading"><strong><?php echo esc_html($item['name']); ?></strong></div>
                         <?php continue; endif; ?>
-		              <div class="rumble-detail-items-row">
+                      <div class="rumble-detail-items-row" style="grid-template-columns:<?php echo esc_attr($detail_grid_columns); ?>">
 		                <span><?php echo esc_html($item['vendor'] ?: '-'); ?></span>
 		                <span><?php echo esc_html($item['item_code'] ?: '-'); ?></span>
 		                <span><?php echo nl2br(esc_html($item['name'])); ?></span>
 		                <span><?php echo rumble_render_art_links($item['art_links'] ?? []); ?></span>
-		                <span><?php echo esc_html($item['color'] ?: '-'); ?></span>
-	                <span><?php echo esc_html($item['xs'] ?: '-'); ?></span>
-	                <span><?php echo esc_html($item['s'] ?: '-'); ?></span>
-	                <span><?php echo esc_html($item['m'] ?: '-'); ?></span>
-	                <span><?php echo esc_html($item['l'] ?: '-'); ?></span>
-	                <span><?php echo esc_html($item['xl'] ?: '-'); ?></span>
-	                <span><?php echo esc_html($item['other'] ?: '-'); ?></span>
+		                <span class="rumble-detail-color-cell"><?php echo esc_html($item['color'] ?: '-'); ?></span>
+	                <?php foreach ($detail_size_keys as $detail_size_key => $detail_size_label): if (!empty($detail_visible_sizes[$detail_size_key])): ?>
+	                  <span><?php echo esc_html($item[$detail_size_key] ?: '-'); ?></span>
+	                <?php endif; endforeach; ?>
 	                <span><?php echo nl2br(esc_html(preg_replace('/\s*,\s*/', "\n", $item['method'] ?: '-'))); ?></span>
 	                <span><?php echo esc_html(rumble_job_detail_plain_text_price($item['price_each'] ?? '')); ?></span>
 	                <span><?php echo esc_html($item['sales_tax'] ?: 'N'); ?></span>
@@ -2153,26 +2238,26 @@ function rumble_render_job_details_screen(){
 	            <?php if (!$items): ?>
 	              <span class="rumble-detail-items-empty">No items entered yet.</span>
 	            <?php else: ?>
-	              <div class="rumble-detail-items-summary-row is-subtotal">
+              <div class="rumble-detail-items-summary-row is-subtotal" style="grid-template-columns:<?php echo esc_attr($detail_grid_columns); ?>">
 	                <span></span>
 		                <span></span>
 		                <span>Sub Total: <?php echo wp_kses_post(wc_price($subtotal_minus_tax, ['currency' => $order->get_currency()])); ?></span>
 		              </div>
 	              <?php if ($sales_tax_total > 0): ?>
-	                <div class="rumble-detail-items-summary-row is-subtotal">
+                <div class="rumble-detail-items-summary-row is-subtotal" style="grid-template-columns:<?php echo esc_attr($detail_grid_columns); ?>">
 	                  <span></span>
 		                  <span></span>
 		                  <span>Tax: <?php echo wp_kses_post(wc_price($sales_tax_total, ['currency' => $order->get_currency()])); ?></span>
 		                </div>
 	              <?php endif; ?>
 	              <?php if ($shipping_total > 0): ?>
-	                <div class="rumble-detail-items-summary-row is-subtotal">
+                <div class="rumble-detail-items-summary-row is-subtotal" style="grid-template-columns:<?php echo esc_attr($detail_grid_columns); ?>">
 	                  <span></span>
 		                  <span></span>
 		                  <span>Shipping: <?php echo wp_kses_post(wc_price($shipping_total, ['currency' => $order->get_currency()])); ?></span>
 		                </div>
 	              <?php endif; ?>
-	              <div class="rumble-detail-items-summary-row is-total">
+              <div class="rumble-detail-items-summary-row is-total" style="grid-template-columns:<?php echo esc_attr($detail_grid_columns); ?>">
 	                <span></span>
 		                <span>Total Pieces: <?php echo esc_html((string) $total_garments); ?></span>
 		                <span>Total: <?php echo wp_kses_post($order->get_formatted_order_total()); ?></span>

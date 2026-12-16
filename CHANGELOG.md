@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.6] - 2026-12-16
+
+### Changes
+* chore(release): v0.3.5 (95acb36)
+
+
 ## [0.3.5] - 2026-11-30
 
 ### Changes

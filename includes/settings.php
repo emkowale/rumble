@@ -6,11 +6,11 @@ define('RUMBLE_ADMIN_SETTINGS_OPTION', 'rumble_admin_settings');
 function rumble_store_address(): array {
   $country_state = explode(':', (string) get_option('woocommerce_default_country', 'US:MI'), 2);
   return [
-    'street1' => sanitize_text_field((string) get_option('rumble_business_address', get_option('woocommerce_store_address', '10275 Thor Drive'))),
+    'street1' => sanitize_text_field((string) get_option('woocommerce_store_address', '')),
     'street2' => sanitize_text_field((string) get_option('woocommerce_store_address_2', '')),
-    'city' => sanitize_text_field((string) get_option('rumble_business_city', get_option('woocommerce_store_city', 'Freeland'))),
+    'city' => sanitize_text_field((string) get_option('woocommerce_store_city', '')),
     'state' => sanitize_text_field((string) ($country_state[1] ?? '')),
-    'zip' => sanitize_text_field((string) get_option('rumble_business_postcode', get_option('woocommerce_store_postcode', '48623'))),
+    'zip' => sanitize_text_field((string) get_option('woocommerce_store_postcode', '')),
     'country' => sanitize_text_field((string) ($country_state[0] ?? 'US')),
   ];
 }

@@ -36,6 +36,26 @@
     });
   }
 
+  function setupStageScrollbars(){
+    document.querySelectorAll('.rumble-stage-scrollbar-top').forEach(function(top){
+      var board = top.nextElementSibling;
+      if (!board || !board.classList.contains('rumble-stage-board')) return;
+      var spacer = top.firstElementChild;
+      var syncing = false;
+      function size(){ spacer.style.width = board.scrollWidth + 'px'; }
+      function fromTop(){ if (syncing) return; syncing = true; board.scrollLeft = top.scrollLeft; syncing = false; }
+      function fromBoard(){ if (syncing) return; syncing = true; top.scrollLeft = board.scrollLeft; syncing = false; }
+      top.addEventListener('scroll', fromTop, {passive:true});
+      board.addEventListener('scroll', fromBoard, {passive:true});
+      window.addEventListener('resize', size);
+      if (window.ResizeObserver) {
+        var observer = new ResizeObserver(size);
+        observer.observe(board);
+      }
+      size();
+    });
+  }
+
   // A viewport overlay keeps headers pinned even inside horizontal scrollers.
   function setupStickyItemHeaders(){
     document.querySelectorAll('.rumble-items-head, .rumble-detail-items-head, .rumble-vendor-page table thead').forEach(function(head){
@@ -446,7 +466,9 @@
       }
     }
 
-    row.parentElement.insertBefore(clone, row.nextSibling);
+    // Duplicate controls belong to this row; insert immediately after that
+    // row so the new item never gets appended or placed after a later line.
+    row.insertAdjacentElement('afterend', clone);
     clone.querySelectorAll('[data-rumble-description]').forEach(resizeDescription);
     clone.querySelectorAll('[data-rumble-vendor]').forEach(collapseVendorSelect);
     updateArtButton(clone);
@@ -487,15 +509,18 @@
 
     function refreshPrice(){
       var markup = Number(markups[size.value]);
-      var available = size.value === 'Other' || Number.isFinite(markup);
-      submit.disabled = !available;
       var sourcePrice = row.querySelector('[data-rumble-price]');
       var price = moneyFromInput(sourcePrice ? sourcePrice.value : '');
-      form.querySelector('[data-rumble-duplicate-price]').textContent = !available
-        ? 'Bumblebee size pricing is unavailable. Use Normal Duplicate or Other.'
-        : size.value === 'Other'
-          ? 'Other keeps the original price. You can edit it on the new line.'
-          : 'Price each: $' + (price + markup).toFixed(2);
+      var hasMarkup = Number.isFinite(markup);
+      // Extended-size metadata is optional. A missing Bumblebee markup must not
+      // block duplication: keep the source row's editable price and let staff
+      // adjust it on the new line.
+      submit.disabled = false;
+      form.querySelector('[data-rumble-duplicate-price]').textContent = size.value === 'Other'
+        ? 'Other keeps the original price. You can edit it on the new line.'
+        : hasMarkup
+          ? 'Price each: $' + (price + markup).toFixed(2)
+          : 'Bumblebee has no price for this size. The new line will keep the current price ($' + price.toFixed(2) + '); edit it if needed.';
     }
     function close(){
       if (closed) return;
@@ -526,7 +551,7 @@
       var qty = Number(quantity.value);
       quantity.setCustomValidity(Number.isSafeInteger(qty) && qty > 0 ? '' : 'Enter a whole quantity of at least 1.');
       if (!form.reportValidity()) return;
-      var choice = { size: size.value, qty: qty, markup: Number(markups[size.value]) };
+      var choice = { size: size.value, qty: qty, markup: Number.isFinite(Number(markups[size.value])) ? Number(markups[size.value]) : 0 };
       close();
       duplicateItemRow(row, choice);
     });
@@ -1050,7 +1075,15 @@
       setFieldValue(form, name, customer[name] || '');
     });
 
+    var emailValues = String(customer.email || '').split(',').map(function(email){ return email.trim(); }).filter(Boolean);
+    setFieldValue(form, 'email', emailValues.shift() || '');
     form.querySelectorAll('[data-rumble-email-remove]').forEach(function(button){ button.closest('.rumble-email-row').remove(); });
+    emailValues.forEach(function(email){
+      var add = form.querySelector('[data-rumble-email-add]');
+      if (add) add.click();
+      var fields = form.querySelectorAll('[data-rumble-email-input]');
+      if (fields.length) fields[fields.length - 1].value = email;
+    });
     var same = form.querySelector('[name="same_as_billing"]');
     if (same) same.checked = true;
     syncShippingFromBilling(form);
@@ -2125,6 +2158,15 @@
     });
   }
 
+  document.querySelectorAll('[data-rumble-prospects-dump-toggle]').forEach(function(button){
+    button.addEventListener('click', function(){
+      var panel = document.querySelector('[data-rumble-prospects-dump]');
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) panel.querySelector('textarea').focus();
+    });
+  });
+
   function setupEditOrderLinks(root){
     root = root || document;
     root.querySelectorAll('[data-rumble-edit-order-link]').forEach(function(link){
@@ -2884,6 +2926,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function(){
+    setupStageScrollbars();
     document.querySelectorAll('[data-rumble-email-fields]').forEach(setupEmailFields);
     document.querySelectorAll('.rumble-order-form:not([data-rumble-customer-info])').forEach(setupNewOrderForm);
     document.querySelectorAll('[data-rumble-customer-info]').forEach(setupCustomerInfoForm);

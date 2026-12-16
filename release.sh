@@ -7,7 +7,7 @@ OWNER="emkowale"
 REPO="rumble"
 PLUGIN_SLUG="rumble"       # top-level folder name inside the zip
 MAIN_FILE="rumble.php"     # plugin main file (your repo keeps it at root)
-REMOTE_URL="git@github.com:${OWNER}/${REPO}.git"
+REMOTE_URL="https://github.com/${OWNER}/${REPO}.git"
 
 # ==== UI HELPERS ==============================================================
 C_RESET=$'\033[0m'; C_CYAN=$'\033[1;36m'; C_YEL=$'\033[1;33m'; C_RED=$'\033[1;31m'; C_GRN=$'\033[1;32m'
@@ -24,6 +24,7 @@ BUMP_TYPE="${1:-patch}"
 command -v git >/dev/null || die "git not found"
 command -v php >/dev/null || die "php not found"
 command -v zip >/dev/null || die "zip not found"
+SKIP_GITHUB_RELEASE="${RUMBLE_SKIP_GITHUB_RELEASE:-0}"
 
 # ==== LOCATE REPO ROOT & MAIN FILE ===========================================
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -313,7 +314,9 @@ fi
 ok "Built ${ART_DIR}/${ZIP_NAME}"
 
 # ==== GITHUB RELEASE (OPTIONAL) ===============================================
-if command -v gh >/dev/null 2>&1; then
+if [[ "$SKIP_GITHUB_RELEASE" == "1" ]]; then
+  warn "GitHub release publishing disabled via RUMBLE_SKIP_GITHUB_RELEASE=1"
+elif command -v gh >/dev/null 2>&1; then
   step "Publishing GitHub release v${NEXT}"
   if gh release view "v${NEXT}" >/dev/null 2>&1; then
     warn "Release exists — updating asset"

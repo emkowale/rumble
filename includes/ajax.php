@@ -534,7 +534,7 @@ function rumble_handle_customer_lookup(){
       'order_id' => $order->get_id(),
       'order_number' => $order->get_order_number(),
       'label' => trim(($company ?: trim($first.' '.$last)).' - #'.$order->get_order_number()),
-      'color_count' => rumble_customer_colors_count(['company' => $company, 'email' => $order->get_billing_email()]),
+      'color_count' => rumble_customer_colors_count(['company' => $company, 'email' => rumble_order_email_recipients($order)]),
       'company' => $company,
       'buyer_first' => $first,
       'buyer_last' => $last,
@@ -543,7 +543,10 @@ function rumble_handle_customer_lookup(){
       'billing_state' => rumble_clean($order->get_billing_state()),
       'billing_zip' => rumble_clean($order->get_billing_postcode()),
       'phone' => rumble_clean($order->get_billing_phone()),
-      'email' => sanitize_email($order->get_billing_email()),
+      // Keep the complete saved recipient list. Older orders may have more than
+      // one address in _rumble_new_order_payload even though WooCommerce stores
+      // only the primary billing email.
+      'email' => rumble_order_email_recipients($order),
       'same_as_billing' => rumble_clean($payload['same_as_billing'] ?? ''),
     ];
     if (count($results) >= 8) break;
@@ -893,7 +896,7 @@ function rumble_handle_update_order_status(){
     $order->set_status($status);
   }
   $order->update_meta_data('_rumble_is_quote', $status === 'quote' ? '1' : '');
-  $order->update_meta_data('_rumble_intake_state', in_array($status, ['rumble-draft', 'quote', 'art-approval'], true) ? $status : 'created');
+  $order->update_meta_data('_rumble_intake_state', in_array($status, ['prospect', 'rumble-draft', 'quote', 'art-approval'], true) ? $status : 'created');
   $order->update_meta_data('_rumble_production_date', $production_date);
   $order->update_meta_data('_rumble_needed_by', $needed_by);
   $order->update_meta_data('_rumble_event_date', $event_date);
@@ -1044,7 +1047,7 @@ function rumble_handle_save_new_order(){
     if (is_wp_error($order)) wp_send_json_error(['message'=>'Unable to create WooCommerce order.'], 500);
   }
 
-  $draft_statuses = [rumble_draft_order_status(), 'checkout-draft', 'draft'];
+  $draft_statuses = [rumble_draft_order_status(), 'checkout-draft', 'draft', 'prospect'];
   $is_existing_active_order = !$is_new_order && !in_array($order->get_status(), $draft_statuses, true);
   $current_status = $order->get_status();
   $is_existing_quote_order = $is_existing_active_order && preg_replace('/^wc-/', '', sanitize_key($current_status)) === 'quote';
@@ -1059,17 +1062,18 @@ function rumble_handle_save_new_order(){
     ? $actual_missing_requirements
     : ($is_quote || $is_existing_active_order || $force_draft ? [] : $actual_missing_requirements);
   // Saving complete draft details must not advance status; users choose when it is ready.
-  $intent = $force_draft ? 'draft' : ($is_existing_art_approval || $is_art_approval ? 'art-approval' : ($is_existing_quote_order || $is_quote ? 'quote' : ($is_existing_active_order ? 'create' : 'draft')));
+  $is_existing_prospect = !$is_new_order && $current_status === 'prospect';
+  $intent = $is_existing_prospect ? 'prospect' : ($force_draft ? 'draft' : ($is_existing_art_approval || $is_art_approval ? 'art-approval' : ($is_existing_quote_order || $is_quote ? 'quote' : ($is_existing_active_order ? 'create' : 'draft'))));
 
   rumble_apply_new_order_payload($order, $payload, $intent, $is_new_order, $force_draft);
   if (function_exists('rumble_log_event')) {
     $verb = $is_new_order ? 'Created' : 'Saved';
-    $type = in_array($intent, ['draft', 'quote', 'art-approval'], true) ? $intent : 'order';
+    $type = in_array($intent, ['prospect', 'draft', 'quote', 'art-approval'], true) ? $intent : 'order';
     rumble_log_event('save_order', $verb.' '.$type.' #'.$order->get_order_number().'.', ['object_type' => 'order', 'object_id' => $order->get_id()]);
   }
 
   wp_send_json_success([
-    'message' => $intent === 'draft' ? 'Draft saved.' : ($intent === 'art-approval' ? 'Saved for design approval.' : ($intent === 'quote' ? 'Quote saved.' : 'Order created.')),
+    'message' => $intent === 'prospect' ? 'Prospect saved.' : ($intent === 'draft' ? 'Draft saved.' : ($intent === 'art-approval' ? 'Saved for design approval.' : ($intent === 'quote' ? 'Quote saved.' : 'Order created.'))),
     'missing_requirements' => in_array($intent, ['draft', 'art-approval'], true) ? $missing_requirements : [],
     'stay_on_edit' => $intent === 'art-approval' && !empty($missing_requirements),
     'order_id' => $order->get_id(),
@@ -1189,7 +1193,7 @@ function rumble_apply_new_order_payload($order, $payload, $intent, $is_new_order
   $order->update_meta_data('_rumble_buyer_signature', rumble_clean($payload['buyer_signature'] ?? ''));
   $order->update_meta_data('_rumble_signature_date', rumble_clean($payload['signature_date'] ?? ''));
   $order->update_meta_data('_rumble_is_quote', $intent === 'quote' ? '1' : '');
-  $order->update_meta_data('_rumble_intake_state', in_array($intent, ['draft', 'quote', 'art-approval'], true) ? $intent : 'created');
+  $order->update_meta_data('_rumble_intake_state', in_array($intent, ['prospect', 'draft', 'quote', 'art-approval'], true) ? $intent : 'created');
 
   if ($is_new_order || $submitted_order_date) $order->set_date_created($order_date.' 00:00:00');
 
@@ -1197,8 +1201,10 @@ function rumble_apply_new_order_payload($order, $payload, $intent, $is_new_order
   $grand_total = rumble_money($payload['grand_total'] ?? 0);
   if ($grand_total > 0) $order->set_total($grand_total);
   $current_status = $order->get_status();
-  $draft_statuses = [rumble_draft_order_status(), 'checkout-draft', 'draft'];
-  if ($intent === 'art-approval') {
+  $draft_statuses = [rumble_draft_order_status(), 'checkout-draft', 'draft', 'prospect'];
+  if ($intent === 'prospect') {
+    $order->set_status('prospect');
+  } elseif ($intent === 'art-approval') {
     $order->set_status('art-approval');
   } elseif ($intent === 'quote') {
     $order->set_status('quote');

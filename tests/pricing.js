@@ -1,0 +1,14 @@
+const assert = require('node:assert/strict');
+const calculate = require('../assets/pricing.js');
+const order = {category:'retail',method:'screen',qty:24,cost:5,screens:2};
+assert.equal(calculate(order).price,17);
+assert.equal(calculate({...order,category:'wholesale'}).price,9.5);
+assert.equal(calculate({...order,method:'dtf',placement:18}).price,28);
+assert.equal(calculate({...order,method:'dtg',qty:6,tone:'dark'}).price,21);
+assert.equal(calculate({...order,method:'embroidery',qty:12,stitches:7000,locations:1}).price,19);
+assert.equal(calculate({...order,category:'supplied',method:'embroidery',qty:12,stitches:7000,locations:1}).price,14);
+assert.throws(()=>calculate({...order,qty:11}),/minimum/);
+assert.throws(()=>calculate({...order,method:'embroidery',qty:48,stitches:5000,locations:1}),/different embroidery charts/);
+assert.throws(()=>calculate({...order,method:'embroidery',stitches:20001,locations:1}),/rounding/);
+assert.throws(()=>calculate({...order,method:'dtf',placement:NaN}),/placement/);
+console.log('Pricing calculations and review gates passed.');

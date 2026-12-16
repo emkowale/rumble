@@ -24,8 +24,8 @@ function rumble_render_order_customer_fields(callable $value, $edit_order, bool 
           <label>Company<input name="company" value="<?php echo esc_attr($value('company')); ?>" autocomplete="off" <?php if (!$customer_only): ?>data-rumble-customer-lookup<?php endif; ?>></label>
           <label>Job Name<input <?php wp_readonly($customer_only); ?> name="job_name" value="<?php echo esc_attr($value('job_name')); ?>"></label>
           <div class="rumble-two">
-            <label>Buyer First<input name="buyer_first" value="<?php echo esc_attr($value('buyer_first')); ?>" autocomplete="off" <?php if (!$customer_only): ?>data-rumble-customer-lookup<?php endif; ?>></label>
-            <label>Last<input name="buyer_last" value="<?php echo esc_attr($value('buyer_last')); ?>" autocomplete="off" <?php if (!$customer_only): ?>data-rumble-customer-lookup<?php endif; ?>></label>
+            <label>First Name<input name="buyer_first" value="<?php echo esc_attr($value('buyer_first')); ?>" autocomplete="off" <?php if (!$customer_only): ?>data-rumble-customer-lookup<?php endif; ?>></label>
+            <label>Last Name<input name="buyer_last" value="<?php echo esc_attr($value('buyer_last')); ?>" autocomplete="off" <?php if (!$customer_only): ?>data-rumble-customer-lookup<?php endif; ?>></label>
           </div>
           <label>Street<input name="billing_street" value="<?php echo esc_attr($value('billing_street')); ?>"></label>
           <div class="rumble-three">

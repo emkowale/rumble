@@ -19,6 +19,8 @@ add_action('admin_enqueue_scripts', function($hook){
   $ver = file_exists(RUMBLE_PATH.'assets/admin.css') ? filemtime(RUMBLE_PATH.'assets/admin.css') : '0.1.1';
   wp_enqueue_style('rumble-admin', RUMBLE_URL.'assets/admin.css', [], $ver);
   wp_enqueue_script('rumble-admin', RUMBLE_URL.'assets/admin.js', ['jquery', 'rumble-busy'], filemtime(RUMBLE_PATH.'assets/admin.js'), true);
+  wp_enqueue_style('rumble-pricing', RUMBLE_URL.'assets/pricing.css', [], filemtime(RUMBLE_PATH.'assets/pricing.css'));
+  wp_enqueue_script('rumble-pricing', RUMBLE_URL.'assets/pricing.js', ['rumble-admin'], filemtime(RUMBLE_PATH.'assets/pricing.js'), true);
   if (function_exists('bumblebee_enqueue_create_assets')) {
     $bb_ver = file_exists(RUMBLE_PATH.'assets/bridge-bb.js') ? filemtime(RUMBLE_PATH.'assets/bridge-bb.js') : $ver;
     wp_enqueue_script('rumble-bb-bridge', RUMBLE_URL.'assets/bridge-bb.js', ['jquery', 'rumble-busy'], $bb_ver, true);
@@ -37,6 +39,8 @@ add_action('wp_enqueue_scripts', function(){
     $ver_js = file_exists(RUMBLE_PATH.'assets/front.js') ? filemtime(RUMBLE_PATH.'assets/front.js') : $ver;
     wp_enqueue_style('rumble-front', RUMBLE_URL.'assets/front.css', [], $ver);
     wp_enqueue_script('rumble-front', RUMBLE_URL.'assets/front.js', ['rumble-busy'], $ver_js, true);
+    wp_enqueue_style('rumble-pricing', RUMBLE_URL.'assets/pricing.css', ['rumble-front'], filemtime(RUMBLE_PATH.'assets/pricing.css'));
+    wp_enqueue_script('rumble-pricing', RUMBLE_URL.'assets/pricing.js', ['rumble-front'], filemtime(RUMBLE_PATH.'assets/pricing.js'), true);
     wp_localize_script('rumble-front', 'rumbleData', [
       'ajax' => admin_url('admin-ajax.php'),
       'nonce' => wp_create_nonce('rumble'),

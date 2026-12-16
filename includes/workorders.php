@@ -1165,12 +1165,15 @@ function rumble_workorders_render_blank_order_form(TCPDF $pdf){
   $pdf->SetFont('helvetica', 'B', 18);
   $pdf->Cell(86, 8, 'Blank Order Form', 0, 2, 'R');
   $pdf->SetFont('helvetica', '', 8);
-  $pdf->Cell(86, 5, 'For handwritten intake, then entry into Rumble', 0, 2, 'R');
+  $pdf->Cell(86, 5, '* Required (see choices below)', 0, 2, 'R');
 
   $pdf->SetY($m['top'] + 28);
   rumble_workorders_render_blank_meta_row($pdf, $available);
 
-  $pdf->Ln(3);
+  $pdf->SetFont('helvetica', '', 8);
+  $pdf->Cell($available, 6, '* Company OR both names; * Phone OR valid Email. Choose one delivery method.', 0, 1, 'L');
+  $pdf->Cell($available, 6, '* At least one item needs Description or Item Code, size quantity, and Price Each.', 0, 1, 'L');
+  $pdf->Ln(1);
   $y = $pdf->GetY();
   $gap = 4;
   $col = ($available - $gap) / 2;
@@ -1180,7 +1183,8 @@ function rumble_workorders_render_blank_order_form(TCPDF $pdf){
 
   rumble_workorders_render_blank_items_table($pdf, $available);
 
-  $pdf->Ln(3);
+  $pdf->SetFont('helvetica', '', 8);
+  $pdf->Cell($available, 6, '* Enter size quantities; write the size and quantity in Other. If shipping, complete the address above.', 0, 1, 'L');
   $y = $pdf->GetY();
   $notes_w = $available * .62;
   $totals_w = $available - $notes_w - $gap;
@@ -1193,11 +1197,11 @@ function rumble_workorders_render_blank_meta_row(TCPDF $pdf, float $available){
   $x = $pdf->GetX();
   $y = $pdf->GetY();
   $cols = [
-    ['Job Name', $available * .3],
-    ['Order Date', $available * .18],
-    ['Entered By', $available * .22],
-    ['In Hands Date', $available * .15],
-    ['Event Date', $available * .15],
+    ['* In Hands Date', $available * .2],
+    ['Event Date', $available * .2],
+    ['Outside Sales', $available * .2],
+    ['Inside Sales', $available * .2],
+    ['Designer', $available * .2],
   ];
   foreach ($cols as $col) {
     rumble_workorders_blank_field_at($pdf, $x, $y, $col[1], 11, $col[0]);
@@ -1210,10 +1214,11 @@ function rumble_workorders_render_blank_customer_box(TCPDF $pdf, float $x, float
   $pdf->SetXY($x, $y);
   rumble_workorders_blank_section($pdf, 'Customer / Billing', $w);
   $row_y = $y + 7;
-  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w, 8, 'Company');
+  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w * .5, 8, '* Company');
+  rumble_workorders_blank_field_at($pdf, $x + ($w * .5), $row_y, $w * .5, 8, 'Job Name');
   $row_y += 8;
-  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w * .5, 8, 'Buyer First');
-  rumble_workorders_blank_field_at($pdf, $x + ($w * .5), $row_y, $w * .5, 8, 'Last');
+  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w * .5, 8, '* First Name');
+  rumble_workorders_blank_field_at($pdf, $x + ($w * .5), $row_y, $w * .5, 8, '* Last Name');
   $row_y += 8;
   rumble_workorders_blank_field_at($pdf, $x, $row_y, $w, 8, 'Street');
   $row_y += 8;
@@ -1221,8 +1226,8 @@ function rumble_workorders_render_blank_customer_box(TCPDF $pdf, float $x, float
   rumble_workorders_blank_field_at($pdf, $x + ($w * .5), $row_y, $w * .2, 8, 'State');
   rumble_workorders_blank_field_at($pdf, $x + ($w * .7), $row_y, $w * .3, 8, 'Zip');
   $row_y += 8;
-  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w * .4, 8, 'Phone');
-  rumble_workorders_blank_field_at($pdf, $x + ($w * .4), $row_y, $w * .6, 8, 'Email');
+  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w * .4, 8, '* Phone');
+  rumble_workorders_blank_field_at($pdf, $x + ($w * .4), $row_y, $w * .6, 8, '* Email');
 }
 
 function rumble_workorders_render_blank_shipping_box(TCPDF $pdf, float $x, float $y, float $w){
@@ -1231,15 +1236,15 @@ function rumble_workorders_render_blank_shipping_box(TCPDF $pdf, float $x, float
   $row_y = $y + 7;
   $pdf->SetFont('helvetica', '', 8);
   $pdf->SetXY($x, $row_y);
-  $pdf->Cell($w, 8, '[ ] Same as billing    [ ] Pickup    [ ] Ship    [ ] Deliver', 1, 1, 'L');
+  $pdf->Cell($w, 8, '[ ] Same as billing    * Choose one: [ ] Pickup  [ ] Ship  [ ] Deliver', 1, 1, 'L');
   $row_y += 8;
   rumble_workorders_blank_field_at($pdf, $x, $row_y, $w, 8, 'Ship To');
   $row_y += 8;
-  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w, 8, 'Street');
+  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w, 8, '* Street (if Ship)');
   $row_y += 8;
-  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w * .5, 8, 'City');
-  rumble_workorders_blank_field_at($pdf, $x + ($w * .5), $row_y, $w * .2, 8, 'State');
-  rumble_workorders_blank_field_at($pdf, $x + ($w * .7), $row_y, $w * .3, 8, 'Zip');
+  rumble_workorders_blank_field_at($pdf, $x, $row_y, $w * .5, 8, '* City (if Ship)');
+  rumble_workorders_blank_field_at($pdf, $x + ($w * .5), $row_y, $w * .2, 8, '* State');
+  rumble_workorders_blank_field_at($pdf, $x + ($w * .7), $row_y, $w * .3, 8, '* Zip');
   $row_y += 8;
   rumble_workorders_blank_field_at($pdf, $x, $row_y, $w, 8, 'Delivery Notes');
   $row_y += 8;
@@ -1249,18 +1254,20 @@ function rumble_workorders_render_blank_shipping_box(TCPDF $pdf, float $x, float
 function rumble_workorders_render_blank_items_table(TCPDF $pdf, float $available){
   rumble_workorders_blank_section($pdf, 'Items', $available);
   $cols = [
-    ['Vendor', $available * .095],
-    ['Item Code', $available * .09],
-    ['Description', $available * .27],
+    ['Vendor', $available * .075],
+    ['* Item Code', $available * .085],
+    ['* Description', $available * .17],
+    ['Design', $available * .08],
     ['Color', $available * .075],
-    ['S', $available * .045],
-    ['M', $available * .045],
-    ['L', $available * .045],
-    ['XL', $available * .045],
-    ['Other', $available * .06],
-    ['Decor Method', $available * .11],
-    ['Price Each', $available * .085],
-    ['Tax', $available * .035],
+    ['* XS', $available * .045],
+    ['* S', $available * .04],
+    ['* M', $available * .04],
+    ['* L', $available * .04],
+    ['* XL', $available * .045],
+    ['* Other', $available * .06],
+    ['Decor Method', $available * .105],
+    ['* Price Each', $available * .08],
+    ['Sales Tax', $available * .06],
   ];
 
   $pdf->SetFont('helvetica', 'B', 6.6);
@@ -1269,10 +1276,10 @@ function rumble_workorders_render_blank_items_table(TCPDF $pdf, float $available
   }
 
   $pdf->SetFont('helvetica', '', 7);
-  for ($row = 0; $row < 16; $row++) {
+  for ($row = 0; $row < 8; $row++) {
     foreach ($cols as $i => $col) {
-      $value = $col[0] === 'Tax' ? '[ ]' : '';
-      $pdf->Cell($col[1], 7, $value, 1, $i === count($cols) - 1 ? 1 : 0, 'C');
+      $value = $col[0] === 'Sales Tax' ? '[ ]' : '';
+      $pdf->Cell($col[1], 9, $value, 1, $i === count($cols) - 1 ? 1 : 0, 'C');
     }
   }
 }
@@ -1285,9 +1292,9 @@ function rumble_workorders_render_blank_notes_box(TCPDF $pdf, float $x, float $y
 
 function rumble_workorders_render_blank_totals_box(TCPDF $pdf, float $x, float $y, float $w){
   $pdf->SetXY($x, $y);
-  rumble_workorders_blank_section($pdf, 'Extras', $w);
+  rumble_workorders_blank_section($pdf, 'Totals', $w);
   $row_y = $y + 7;
-  foreach (['Design / Setup', 'Rush Fee', 'Digitizing'] as $label) {
+  foreach (['Sub Total', 'Tax', 'Shipping', 'Total Pieces', 'Total'] as $label) {
     rumble_workorders_blank_field_at($pdf, $x, $row_y, $w, 7, $label);
     $row_y += 7;
   }

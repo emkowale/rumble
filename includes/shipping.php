@@ -77,6 +77,38 @@ function rumble_shipping_latest_label_id(WC_Order $order): int {
   return 0;
 }
 
+/** Return active purchased packages with carrier tracking links for order controls. */
+function rumble_shipping_order_tracking(WC_Order $order): array {
+  $packages = [];
+  $shipment_ids = array_unique(array_filter(array_map('absint', (array) $order->get_meta('_rumble_easypost_shipment_ids', true))));
+  foreach ($shipment_ids as $shipment_id) {
+    $record = get_post_meta($shipment_id, '_rumble_shipment', true);
+    if (get_post_type($shipment_id) !== RUMBLE_SHIPPING_POST_TYPE || !is_array($record) || !rumble_shipping_record_has_active_label($record)) continue;
+    $tracking = preg_replace('/[^A-Za-z0-9]/', '', (string) ($record['tracking_code'] ?? ''));
+    if ($tracking === '') continue;
+    $carrier = strtoupper(trim((string) ($record['purchased_carrier'] ?? '')));
+    $url = '';
+    if (strpos($carrier, 'UPS') !== false) $url = 'https://www.ups.com/track?tracknum=' . rawurlencode($tracking);
+    elseif (strpos($carrier, 'FEDEX') !== false) $url = 'https://www.fedex.com/fedextrack/?trknbr=' . rawurlencode($tracking);
+    elseif (strpos($carrier, 'USPS') !== false) $url = 'https://tools.usps.com/go/TrackConfirmAction?tLabels=' . rawurlencode($tracking);
+    if ($url === '') continue;
+    $packages[] = ['carrier' => rumble_shipping_carrier_label($carrier) ?: $carrier, 'tracking' => $tracking, 'url' => $url];
+  }
+  return $packages;
+}
+
+function rumble_shipping_render_tracking_link(WC_Order $order, string $class = 'rumble-shipping-link'): void {
+  $packages = rumble_shipping_order_tracking($order);
+  if (!$packages) return;
+  $label = count($packages) === 1 ? 'Track Package' : 'Track Packages';
+  echo '<details class="rumble-status-dropdown rumble-tracking-dropdown">';
+  echo '<summary aria-label="' . esc_attr($label) . '">' . esc_html($label) . '</summary><div>';
+  foreach ($packages as $package) {
+    echo '<a target="_blank" rel="noopener noreferrer" href="' . esc_url($package['url']) . '"><strong>' . esc_html($package['carrier']) . '</strong><span>' . esc_html($package['tracking']) . '</span></a>';
+  }
+  echo '</div></details>';
+}
+
 function rumble_shipping_order_package_summary(WC_Order $order): array {
   $shipped = [];
   foreach ((array) $order->get_meta('_rumble_easypost_shipment_ids', true) as $shipment_id) {
@@ -750,6 +782,10 @@ function rumble_shipping_label_pdf(): void {
   if (get_post_type($id) !== RUMBLE_SHIPPING_POST_TYPE || !is_array($record) || ($record['status'] ?? '') !== 'purchased') wp_die('Purchased label not found.', '', ['response' => 404]);
   $bytes = rumble_shipping_secret((string) ($record['label_pdf'] ?? ''), true);
   if (!str_starts_with($bytes, '%PDF-')) wp_die('The saved PDF is unavailable. Return to the shipment and use Refresh Purchase.', '', ['response' => 404]);
+  // Some carrier services (notably UPS) return a native 4x7 PDF even when
+  // EasyPost was requested to use 4x6. Fit the complete saved label to the
+  // shop's 4x6 stock at reprint time; never crop the barcode or footer.
+  $bytes = rumble_shipping_fit_label_pdf_4x6($bytes);
   nocache_headers();
   header('Content-Type: application/pdf');
   header('Content-Disposition: inline; filename="shipping-label-' . $id . '.pdf"');
@@ -757,6 +793,26 @@ function rumble_shipping_label_pdf(): void {
   header('X-Content-Type-Options: nosniff');
   echo $bytes;
   exit;
+}
+
+function rumble_shipping_fit_label_pdf_4x6(string $bytes): string {
+  $input = wp_tempnam('rumble-label-input.pdf');
+  $output = wp_tempnam('rumble-label-output.pdf');
+  if (!$input || !$output || file_put_contents($input, $bytes) === false) {
+    if ($input) @unlink($input);
+    if ($output) @unlink($output);
+    return $bytes;
+  }
+
+  $command = 'gs -q -dBATCH -dNOPAUSE -sDEVICE=pdfwrite'
+    . ' -dFIXEDMEDIA -dPDFFitPage -dDEVICEWIDTHPOINTS=288 -dDEVICEHEIGHTPOINTS=432'
+    . ' -sOutputFile=' . escapeshellarg($output) . ' ' . escapeshellarg($input);
+  $exit_code = 1;
+  @exec($command, $unused, $exit_code);
+  $fitted = ($exit_code === 0 && is_readable($output)) ? file_get_contents($output) : false;
+  @unlink($input);
+  @unlink($output);
+  return is_string($fitted) && str_starts_with($fitted, '%PDF-') ? $fitted : $bytes;
 }
 
 function rumble_shipping_form_start(string $action): void {

@@ -27,7 +27,17 @@ class WC_Order {
 function wc_get_order($id) { return $GLOBALS['orders'][$id] ?? false; }
 function get_current_user_id() { return 2; }
 function current_time($type) { return '2026-11-02 17:00:00'; }
-function rumble_store_address() { return ['street1'=>'10275 THOR DRIVE','street2'=>'','city'=>'FREELAND','state'=>'MI','zip'=>'48623','country'=>'US']; }
+function rumble_store_address() {
+  $country_state = explode(':', (string) get_option('woocommerce_default_country', 'US:MI'), 2);
+  return [
+    'street1' => (string) get_option('woocommerce_store_address', ''),
+    'street2' => (string) get_option('woocommerce_store_address_2', ''),
+    'city' => (string) get_option('woocommerce_store_city', ''),
+    'state' => (string) ($country_state[1] ?? ''),
+    'zip' => (string) get_option('woocommerce_store_postcode', ''),
+    'country' => (string) ($country_state[0] ?? 'US'),
+  ];
+}
 function is_wp_error($value) { return $value instanceof WP_Error; }
 function current_user_can($cap) { return $GLOBALS['admin'] ?? false; }
 function rumble_current_user_can_access() { return $GLOBALS['employee'] ?? false; }

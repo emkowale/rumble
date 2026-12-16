@@ -16,6 +16,7 @@ function rumble_register_cpt(){
 
 function rumble_register_order_statuses(){
   $statuses = [
+    'wc-prospect' => ['label' => 'Prospects', 'public' => false],
     'wc-rumble-draft' => ['label' => 'Draft', 'public' => false],
     'wc-art-approval' => ['label' => 'Design Approval', 'public' => true],
     'wc-quote' => ['label' => 'Quote', 'public' => true],
@@ -49,6 +50,7 @@ add_filter('wc_order_statuses', function($statuses){
     // Popup Store status as a selectable WooCommerce status.
     if ($status === 'wc-ecom') continue;
     if ($status === 'wc-pending') {
+      $next['wc-prospect'] = 'Prospects';
       $next['wc-rumble-draft'] = 'Draft';
       $next['wc-art-approval'] = 'Design Approval';
       $next['wc-quote'] = 'Quote';
@@ -72,6 +74,7 @@ add_filter('wc_order_statuses', function($statuses){
     $next[$status] = $label;
   }
   if (!isset($next['wc-rumble-draft'])) $next['wc-rumble-draft'] = 'Draft';
+  if (!isset($next['wc-prospect'])) $next['wc-prospect'] = 'Prospects';
   if (!isset($next['wc-art-approval'])) $next['wc-art-approval'] = 'Design Approval';
   if (!isset($next['wc-quote'])) $next['wc-quote'] = 'Quote';
   if (!isset($next['wc-waiting-payment'])) $next['wc-waiting-payment'] = 'Waiting for payment';
