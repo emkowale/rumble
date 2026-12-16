@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) exit;
 
 define('RUMBLE_ADMIN_SETTINGS_OPTION', 'rumble_admin_settings');
+define('RUMBLE_PRICING_SOURCE_OPTION', 'rumble_pricing_source');
 
 function rumble_store_address(): array {
   $country_state = explode(':', (string) get_option('woocommerce_default_country', 'US:MI'), 2);
@@ -58,6 +59,8 @@ function rumble_admin_settings_defaults(){
 function rumble_admin_settings(){
   $saved = get_option(RUMBLE_ADMIN_SETTINGS_OPTION, []);
   $settings = wp_parse_args(is_array($saved) ? $saved : [], rumble_admin_settings_defaults());
+  $pricing_source = get_option(RUMBLE_PRICING_SOURCE_OPTION, []);
+  if (is_array($pricing_source)) $settings = array_merge($settings, $pricing_source);
   if (get_option(RUMBLE_ADMIN_SETTINGS_OPTION, null) === null) {
     $settings['invoice_assignee'] = rumble_find_user_id_by_alias('eric');
     $settings['quote_sender_fallback'] = rumble_find_user_id_by_alias('jay');
@@ -226,7 +229,11 @@ add_action('admin_post_rumble_pricing_import', function(){
     $settings['pricing_source_status'] = ($code >= 200 && $code < 400) ? 'Source reachable; review and publish manually' : 'Import failed: HTTP '.$code;
     if ($code >= 200 && $code < 400 && $type !== '' && strpos($type, 'pdf') === false) $settings['pricing_source_status'] .= ' (Drive returned '.$type.')';
   }
-  update_option(RUMBLE_ADMIN_SETTINGS_OPTION, $settings, false);
+  $source_record = [];
+  foreach (['pricing_source_url','pricing_source_name','pricing_source_version','pricing_source_imported_at','pricing_source_status'] as $key) {
+    $source_record[$key] = $settings[$key] ?? '';
+  }
+  update_option(RUMBLE_PRICING_SOURCE_OPTION, $source_record, false);
   wp_safe_redirect(add_query_arg(['page' => 'rumble-freshbooks-auth', 'rumble_pricing_imported' => '1'], admin_url('admin.php')));
   exit;
 });
